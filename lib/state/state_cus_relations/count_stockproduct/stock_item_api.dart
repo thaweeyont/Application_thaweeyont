@@ -146,9 +146,12 @@ class StockItemApi {
     required String startDate,
     required String endDate,
     required List<String> whId, // [] = ทุกคลัง
+    String groupId = '', // id กลุ่มสินค้า (ไม่เลือก = "")
+    String itemTypeId = '', // id ประเภทสินค้า (ไม่เลือก = "")
   }) async {
     final body = <String, dynamic>{
-      'stockType': stockType,
+      // stockType ห้ามว่าง: ถ้าไม่ได้ส่งมาให้ใช้ "1"
+      'stockType': stockType.trim().isEmpty ? kStockTypeSerial : stockType,
       'startDate': startDate,
       'endDate': endDate,
       'whId': whId,
@@ -156,14 +159,14 @@ class StockItemApi {
       'groupFree': '',
       'freeItemId': '',
       'freeItemCode': '',
-      'groupId': '',
-      'itemTypeId': '',
+      'groupId': groupId,
+      'itemTypeId': itemTypeId,
       'brandId': '',
       'modelId': '',
       'styleId': '',
       'sizeId': '',
       'colorId': '',
-      'page': 1,
+      'page': 1, 
       'limit': 100,
     };
     debugPrint('checkHistory body: ${jsonEncode(body)}');
@@ -208,12 +211,36 @@ class StockItemApi {
     return map;
   }
 
+  // inventorycount/save  (POST)  ← บันทึกการตรวจนับ (หลายรายการ หลายคลังในคำขอเดียว)
+  // body: { note, stockArrs: [ { whId, time, items: [ {id, qty} | {id, serials} ] } ] }
+  // คืน response ทั้งก้อน — ผู้เรียกตรวจ status == "success" และอ่าน message เมื่อไม่สำเร็จ
+  static Future<Map<String, dynamic>> saveInventoryCount(
+    BuildContext context,
+    Map<String, dynamic> body,
+  ) async {
+    final map = await _call(
+      context,
+      (token) => http.post(
+        Uri.parse('${api}inventorycount/save'),
+        headers: <String, String>{
+          'Content-Type': 'application/json',
+          'Authorization': token,
+        },
+        body: jsonEncode(body),
+      ),
+      logLimit: 4000,
+      returnBodyOnError: true, // 400/404 ให้คืน message จาก response ด้วย
+    );
+    return map ?? {'status': 'fail', 'message': 'บันทึกไม่สำเร็จ'};
+  }
+
   // ───────────── ตัวกลางเรียก API (GET รายการสำหรับหน้าค้นหา) ─────────────
   static Future<List<PickItem>> _fetch(
     BuildContext context,
     String path,
     Map<String, String> params, {
-    bool paging = true, // false = ไม่ส่ง searchId/page/limit (สำหรับ branchList)
+    bool paging =
+        true, // false = ไม่ส่ง searchId/page/limit (สำหรับ branchList)
   }) async {
     final map = await _call(context, (token) {
       final uri = Uri.parse('$api$path').replace(
@@ -252,6 +279,8 @@ class StockItemApi {
     BuildContext context,
     Future<http.Response> Function(String token) send, {
     int logLimit = 400, // จำนวนตัวอักษรของ response ที่พิมพ์ใน Debug Console
+    bool returnBodyOnError =
+        false, // true = 400/404 คืน body (มี message) แทน null
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -272,6 +301,13 @@ class StockItemApi {
 
         case 400: // ไม่พบข้อมูล
         case 404:
+          if (returnBodyOnError) {
+            try {
+              return Map<String, dynamic>.from(json.decode(res.body));
+            } catch (_) {
+              return null;
+            }
+          }
           return null;
 
         case 401: // Token หมดอายุ → กลับหน้า Login (เหมือนเมนูอื่น)

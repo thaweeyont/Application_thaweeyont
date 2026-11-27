@@ -63,10 +63,17 @@ class StockFilterPanel extends StatelessWidget {
   final StockFilter filter;
   final VoidCallback onChanged; // เรียกหลังค่าเปลี่ยน ให้หน้าแม่ setState
 
+  final bool showWarehouse; // false = ไม่แสดงช่องคลัง (เช่น หน้าค้นหาอะไหล่)
+  final bool showSearchButtons; // false = ไม่แสดงปุ่มวงกลมแว่นขยายข้างช่อง
+  final Widget? footer; // วิดเจ็ตเพิ่มท้ายแผง (เช่น ช่องชื่ออะไหล่)
+
   const StockFilterPanel({
     super.key,
     required this.filter,
     required this.onChanged,
+    this.showWarehouse = true,
+    this.showSearchButtons = true,
+    this.footer,
   });
 
   // สาขา: ดึงจากผู้ใช้ที่ login — แสดงอย่างเดียว เลือกเปลี่ยนไม่ได้ (ช่องถูกปิด)
@@ -100,7 +107,8 @@ class StockFilterPanel extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 56), // เว้นให้เท่าแถวที่มีปุ่มค้นหา
+          if (showSearchButtons)
+            const SizedBox(width: 56), // เว้นให้เท่าแถวที่มีปุ่มค้นหา
         ],
       ),
     );
@@ -118,6 +126,7 @@ class StockFilterPanel extends StatelessWidget {
   }) {
     return PickerField(
       label: label,
+      showButton: showSearchButtons,
       valueText: value?.name,
       onClear: () {
         assign(null);
@@ -154,57 +163,32 @@ class StockFilterPanel extends StatelessWidget {
       child: Column(
         children: [
           _branchRow(),
-          _pickRow(
-              context,
-              'คลัง',
-              'รหัส',
-              'ชื่อคลังสินค้า',
-              filter.warehouse,
-              (v) => filter.warehouse = v,
-              (kw) => StockItemApi.warehouseList(context, kw,
-                  branchId: filter.branchId ?? ''),
-              blockedMessage: filter.warehouseBlock),
-          _pickRow(
-              context,
-              'กลุ่ม',
-              'รหัส',
-              'ชื่อกลุ่มสินค้า',
-              filter.group,
-              (v) => filter.setGroup(v),
-              (kw) => StockItemApi.groupList(context, kw)),
-          _pickRow(
-              context,
-              'ประเภท',
-              'รหัส',
-              'ชื่อประเภทสินค้า',
-              filter.category,
-              (v) => filter.setCategory(v),
+          if (showWarehouse)
+            _pickRow(context, 'คลัง', 'รหัส', 'ชื่อคลังสินค้า', filter.warehouse,
+                (v) => filter.warehouse = v,
+                (kw) => StockItemApi.warehouseList(context, kw,
+                    branchId: filter.branchId ?? ''),
+                blockedMessage: filter.warehouseBlock),
+          _pickRow(context, 'กลุ่ม', 'รหัส', 'ชื่อกลุ่มสินค้า', filter.group,
+              (v) => filter.setGroup(v), (kw) => StockItemApi.groupList(context, kw)),
+          _pickRow(context, 'ประเภท', 'รหัส', 'ชื่อประเภทสินค้า',
+              filter.category, (v) => filter.setCategory(v),
               (kw) => StockItemApi.typeList(context, kw,
                   itemGroupId: filter.itemGroupId ?? ''),
               blockedMessage: filter.categoryBlock),
-          _pickRow(
-              context,
-              'ยี่ห้อ',
-              'รหัส',
-              'ชื่อยี่ห้อ',
-              filter.brand,
-              (v) => filter.setBrand(v),
-              (kw) => StockItemApi.brandList(context, kw,
+          _pickRow(context, 'ยี่ห้อ', 'รหัส', 'ชื่อยี่ห้อ', filter.brand,
+              (v) => filter.setBrand(v), (kw) => StockItemApi.brandList(context, kw,
                   itemGroupId: filter.itemGroupId ?? '',
                   itemTypeId: filter.itemTypeId ?? ''),
               blockedMessage: filter.brandBlock),
-          _pickRow(
-              context,
-              'รุ่น',
-              'รหัส',
-              'ชื่อรุ่น',
-              filter.model,
+          _pickRow(context, 'รุ่น', 'รหัส', 'ชื่อรุ่น', filter.model,
               (v) => filter.model = v,
               (kw) => StockItemApi.modelList(context, kw,
                   itemGroupId: filter.itemGroupId ?? '',
                   itemTypeId: filter.itemTypeId ?? '',
                   itemBrandId: filter.itemBrandId ?? ''),
               blockedMessage: filter.modelBlock),
+          if (footer != null) footer!,
         ],
       ),
     );

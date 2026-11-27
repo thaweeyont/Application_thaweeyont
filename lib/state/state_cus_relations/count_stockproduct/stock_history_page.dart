@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:application_thaweeyont/utility/my_constant.dart';
 import 'package:application_thaweeyont/widgets/custom_appbar.dart';
 import 'package:flutter/material.dart';
@@ -23,7 +21,8 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
 
   late DateTimeRange _range;
   PickItem? _warehouse; // null = ทั้งหมด
-  String _typeKey = 'all'; // all / serial / qty
+  PickItem? _group; // กลุ่มสินค้า (null = ทั้งหมด)
+  PickItem? _category; // ประเภทสินค้า (null = ทั้งหมด) ต้องเลือกกลุ่มก่อน
   String _branchId = ''; // สาขาของผู้ใช้ (ใช้ตอนค้นหาคลัง)
 
   List<HistorySession> _results = [];
@@ -58,13 +57,8 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
     _searched = false;
   }
 
-  // TODO: ยืนยันค่า stockType ของแต่ละประเภทใน API checkHistory
-  // (ทั้งหมด = "" / สแกนเลขเครื่อง = "1" / นับจำนวนสินค้า = "2")
-  String get _stockType => _typeKey == 'serial'
-      ? '1'
-      : _typeKey == 'qty'
-          ? '2'
-          : '';
+  // stockType ส่ง "1" เสมอ ห้ามส่งค่าว่าง
+  String get _stockType => kStockTypeSerial;
 
   Future<void> _pickRange() async {
     FocusScope.of(context).unfocus();
@@ -109,9 +103,66 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
     }
   }
 
+  Future<void> _pickGroup() async {
+    FocusScope.of(context).unfocus();
+    final picked = await Navigator.of(context).push<PickItem>(
+      MaterialPageRoute(
+        builder: (_) => SearchPickerPage(
+          title: 'ค้นหากลุ่ม',
+          idHeader: 'รหัส',
+          nameHeader: 'ชื่อกลุ่มสินค้า',
+          onSearch: (kw) => StockItemApi.groupList(context, kw),
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _group = picked;
+        _category = null; // เปลี่ยนกลุ่ม → ล้างประเภทที่เลือกไว้
+        _resetResult();
+      });
+    }
+  }
+
+  Future<void> _pickCategory() async {
+    FocusScope.of(context).unfocus();
+    final group = _group;
+    if (group == null) {
+      showAppAlert(context, 'แจ้งเตือน', 'กรุณาเลือกกลุ่มก่อน');
+      return;
+    }
+    final picked = await Navigator.of(context).push<PickItem>(
+      MaterialPageRoute(
+        builder: (_) => SearchPickerPage(
+          title: 'ค้นหาประเภท',
+          idHeader: 'รหัส',
+          nameHeader: 'ชื่อประเภทสินค้า',
+          onSearch: (kw) =>
+              StockItemApi.typeList(context, kw, itemGroupId: group.id),
+        ),
+      ),
+    );
+    if (picked != null && mounted) {
+      setState(() {
+        _category = picked;
+        _resetResult();
+      });
+    }
+  }
+
   Future<void> _search() async {
     FocusScope.of(context).unfocus();
     showProgressLoading(context);
+
+    // ดูค่าตัวกรองที่เลือกจริง และค่าที่จะส่งให้ API ใน Debug Console
+    debugPrint('[ประวัติ] ตัวกรอง: '
+        'ช่วงวันที่ ${formatBeDate(_range.start)} - ${formatBeDate(_range.end)} '
+        '→ startDate=${formatBeApiDate(_range.start)} '
+        'endDate=${formatBeApiDate(_range.end)} | '
+        'คลัง=${_warehouse == null ? 'ทั้งหมด (whId [])' : '${_warehouse!.id} (${_warehouse!.name})'} | '
+        'กลุ่ม=${_group == null ? '""' : '${_group!.id} (${_group!.name})'} | '
+        'ประเภท=${_category == null ? '""' : '${_category!.id} (${_category!.name})'} | '
+        'stockType="$_stockType"');
 
     Map<String, dynamic>? res;
     Object? error;
@@ -122,6 +173,8 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
         startDate: formatBeApiDate(_range.start),
         endDate: formatBeApiDate(_range.end),
         whId: [if (_warehouse != null) _warehouse!.id],
+        groupId: _group?.id ?? '',
+        itemTypeId: _category?.id ?? '',
       );
     } catch (e) {
       error = e;
@@ -147,19 +200,19 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
       return;
     }
 
-    // พบข้อมูล แต่ยังไม่ทราบรูปแบบ response → พิมพ์ไว้ให้ดูก่อน
-    // TODO: แปลง res เป็น List<HistorySession> (ต้องมี tranId สำหรับหน้ารายละเอียด)
-    debugPrint('[ประวัติ] พบข้อมูล: ${jsonEncode(res)}');
+    // response: { status, data: [ {tranId, date, minTime, maxTime, round, createName, cQty, note} ] }
+    final data = (res['data'] as List?) ?? [];
+    final sessions = [
+      for (final e in data)
+        HistorySession.fromJson(
+          Map<String, dynamic>.from(e as Map),
+          whName: _warehouse?.name ?? '',
+        ),
+    ];
     setState(() {
-      _results = [];
-      _searched = false;
+      _results = sessions;
+      _searched = true; // ว่าง = แสดงการ์ด "ไม่พบข้อมูล"
     });
-    showAppAlert(
-      context,
-      'แจ้งเตือน',
-      'พบข้อมูลแล้ว แต่ยังไม่ได้กำหนดรูปแบบการแสดงผล\n(พิมพ์ข้อมูลไว้ใน Debug Console แล้ว)',
-      type: AlertType.info,
-    );
   }
 
   void _open(HistorySession s) {
@@ -220,40 +273,6 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
       ),
     );
 
-    final typeField = Padding(
-      padding: const EdgeInsets.only(bottom: 10),
-      child: DropdownButtonFormField<String>(
-        initialValue: _typeKey,
-        isExpanded: true,
-        style: appText(),
-        icon: const Icon(Icons.arrow_drop_down, color: kNavy),
-        decoration: InputDecoration(
-          filled: true,
-          fillColor: Colors.white,
-          isDense: true,
-          contentPadding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 13),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(10),
-            borderSide: BorderSide.none,
-          ),
-        ),
-        items: [
-          DropdownMenuItem(
-              value: 'all', child: Text('ทั้งหมด', style: appText())),
-          DropdownMenuItem(
-              value: 'serial',
-              child: Text(CountType.serial.label, style: appText())),
-          DropdownMenuItem(
-              value: 'qty', child: Text(CountType.qty.label, style: appText())),
-        ],
-        onChanged: (v) => setState(() {
-          _typeKey = v ?? 'all';
-          _resetResult();
-        }),
-      ),
-    );
-
     return Panel(
       child: Column(
         children: [
@@ -271,7 +290,33 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
               }),
             ),
           ),
-          _row(Icons.qr_code_2, 'ประเภทสินค้า', typeField),
+          _row(
+            Icons.category_outlined,
+            'กลุ่ม',
+            PickerField(
+              label: 'ทั้งหมด',
+              valueText: _group?.name,
+              onTap: _pickGroup,
+              onClear: () => setState(() {
+                _group = null;
+                _category = null; // ล้างกลุ่ม → ล้างประเภทด้วย
+                _resetResult();
+              }),
+            ),
+          ),
+          _row(
+            Icons.qr_code_2,
+            'ประเภท',
+            PickerField(
+              label: 'ทั้งหมด',
+              valueText: _category?.name,
+              onTap: _pickCategory,
+              onClear: () => setState(() {
+                _category = null;
+                _resetResult();
+              }),
+            ),
+          ),
         ],
       ),
     );
@@ -303,7 +348,7 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text.rich(TextSpan(
-                        text: formatBeLong(s.date),
+                        text: s.dateText,
                         style: appText(weight: FontWeight.w700, size: 15),
                         children: [
                           TextSpan(
@@ -325,22 +370,26 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 5),
-                      decoration: BoxDecoration(
-                        color: isSerial ? Colors.white : kPanel,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                            color:
-                                kBlue.withValues(alpha: isSerial ? 0.7 : 0.2)),
+                    if (s.type != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: isSerial ? Colors.white : kPanel,
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                              color: kBlue.withValues(
+                                  alpha: isSerial ? 0.7 : 0.2)),
+                        ),
+                        child: Text(s.type!.shortLabel,
+                            style: appText(
+                                color: isSerial ? kBlue : kNavy, size: 12.5)),
                       ),
-                      child: Text(s.type.shortLabel,
-                          style: appText(
-                              color: isSerial ? kBlue : kNavy, size: 12.5)),
-                    ),
                     Expanded(
-                      child: Center(
+                      child: Align(
+                        alignment: s.type == null
+                            ? Alignment.centerLeft
+                            : Alignment.center,
                         child:
                             Text('${s.count} รายการ', style: appText(size: 13)),
                       ),
@@ -409,7 +458,7 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
               style: appText(weight: FontWeight.w700, size: 17)),
           const SizedBox(height: 6),
           Text(
-            'ลองเปลี่ยนช่วงวันที่ คลัง หรือประเภทสินค้า\nแล้วค้นหาอีกครั้ง',
+            'ลองเปลี่ยนช่วงวันที่ คลัง กลุ่ม หรือประเภท\nแล้วค้นหาอีกครั้ง',
             textAlign: TextAlign.center,
             style: appText(size: 13.5, color: Colors.grey.shade700)
                 .copyWith(height: 1.5),

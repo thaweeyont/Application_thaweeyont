@@ -1,4 +1,4 @@
-// ประวัติการตรวจนับ: model + ฟังก์ชันวันที่ + ข้อมูลตัวอย่าง (รอ API)
+// ประวัติการตรวจนับ: model + ฟังก์ชันวันที่/เวลา
 
 enum CountType { serial, qty }
 
@@ -9,66 +9,165 @@ extension CountTypeLabel on CountType {
       this == CountType.serial ? 'สแกนเลขเครื่อง' : 'นับจำนวน';
 }
 
-/// รายการหนึ่งแถวในรอบการตรวจนับ
-/// - แบบสแกนเลขเครื่อง: ใช้ serial + found
-/// - แบบนับจำนวน: ใช้ product + systemQty + actualQty
-class HistoryLine {
-  final String serial;
-  final bool found; // พบในระบบ / ไม่พบในระบบ
-  final String product;
-  final int systemQty;
-  final int actualQty;
-  final String note;
+// ═════════════ รายการรอบการตรวจนับ (inventorycount/checkHistory) ═════════════
 
-  const HistoryLine({
-    this.serial = '',
-    this.found = true,
-    this.product = '',
-    this.systemQty = 0,
-    this.actualQty = 0,
-    this.note = '',
-  });
-}
-
-/// การตรวจนับหนึ่งรอบ
+/// การตรวจนับหนึ่งรอบ (หนึ่งรายการจาก response ของ checkHistory)
 class HistorySession {
-  final String tranId; // รหัสรอบ (ส่งให้ API checkHistoryDetail)
-  final DateTime date;
+  final String tranId; // รหัสรอบ → ส่งให้ API checkHistoryDetail
+  final DateTime? date;
   final int round;
-  final CountType type;
-  final String inspector;
+  final CountType? type; // null = ไม่ทราบ (response ไม่มีฟิลด์ประเภท)
+  final String inspector; // createName
   final String whName;
-  final String timeText; // เช่น "09:12 - 09:25 น."
-  final List<HistoryLine> lines;
+  final String timeText; // เช่น "09:50 - 10:10 น."
+  final String note;
+  final int count; // cQty = จำนวนรายการ
 
   const HistorySession({
     this.tranId = '',
-    required this.date,
-    required this.round,
-    required this.type,
-    required this.inspector,
-    required this.whName,
-    required this.timeText,
-    required this.lines,
+    this.date,
+    this.round = 0,
+    this.type,
+    this.inspector = '',
+    this.whName = '',
+    this.timeText = '',
+    this.note = '',
+    this.count = 0,
   });
 
-  int get count => lines.length;
+  String get dateText => date == null ? '-' : formatBeLong(date!);
+
+  /// แปลงจาก response:
+  /// { tranId, date: "25691114", minTime: "0950", maxTime: "1010",
+  ///   round: 1, createName, cQty: "8", note }
+  /// [type] / [whName] ไม่อยู่ใน response จึงรับมาจากตัวกรองที่ผู้ใช้เลือก
+  factory HistorySession.fromJson(
+    Map<String, dynamic> j, {
+    CountType? type,
+    String whName = '',
+  }) {
+    final minT = formatHm('${j['minTime'] ?? ''}');
+    final maxT = formatHm('${j['maxTime'] ?? ''}');
+    return HistorySession(
+      tranId: '${j['tranId'] ?? ''}',
+      date: parseBeApiDate('${j['date'] ?? ''}'),
+      round: int.tryParse('${j['round']}') ?? 0,
+      type: type,
+      inspector: '${j['createName'] ?? ''}',
+      whName: whName,
+      timeText: (minT.isEmpty && maxT.isEmpty)
+          ? ''
+          : (minT == maxT || maxT.isEmpty)
+              ? '$minT น.'
+              : '$minT - $maxT น.',
+      note: '${j['note'] ?? ''}',
+      count: int.tryParse('${j['cQty']}') ?? 0,
+    );
+  }
 }
 
-// ───────────── วันที่ (พ.ศ.) ─────────────
+// ═════════════ รายละเอียดรอบ (inventorycount/checkHistoryDetail) ═════════════
+
+/// เลขเครื่องหนึ่งตัวของสินค้าที่พบในระบบ
+/// status: 0 = สาขาหรือคลังไม่ตรงกัน, 1 = สาขาและคลังตรงกัน
+class HistorySerial {
+  final String serial;
+  final int status;
+  const HistorySerial(this.serial, this.status);
+
+  bool get matched => status == 1;
+}
+
+/// สินค้าที่พบในระบบ (กลุ่ม found)
+/// - สินค้าที่มีเลขเครื่อง จะมี serials (พร้อม status)
+/// - สินค้านับจำนวน ไม่มี serials
+class HistoryFoundItem {
+  final String whName;
+  final String itemName;
+  final String time; // "0950"
+  final int checkQty; // จำนวนที่ตรวจนับ
+  final int stockQty; // จำนวนในระบบ
+  final List<HistorySerial> serials;
+
+  const HistoryFoundItem({
+    required this.whName,
+    required this.itemName,
+    required this.time,
+    required this.checkQty,
+    required this.stockQty,
+    this.serials = const [],
+  });
+
+  bool get hasSerial => serials.isNotEmpty;
+  bool get qtyDiffers => checkQty != stockQty;
+
+  factory HistoryFoundItem.fromJson(Map<String, dynamic> j) {
+    final list = (j['serialList'] as List?) ?? [];
+    return HistoryFoundItem(
+      whName: '${j['whName'] ?? ''}',
+      itemName: '${j['itemName'] ?? ''}',
+      time: '${j['time'] ?? ''}',
+      checkQty: int.tryParse('${j['checkQty']}') ?? 0,
+      stockQty: int.tryParse('${j['stockQty']}') ?? 0,
+      serials: [
+        for (final e in list)
+          HistorySerial(
+            '${(e as Map)['serial'] ?? ''}',
+            int.tryParse('${e['status']}') ?? 0,
+          ),
+      ],
+    );
+  }
+}
+
+/// รายการที่ไม่พบในระบบ (กลุ่ม notfound): เลขเครื่อง หรือ บาร์โค้ดที่หาสินค้าไม่เจอ
+class HistoryNotFound {
+  final String whName;
+  final String time;
+  final int checkQty;
+  final String serial; // ว่างถ้าเป็นบาร์โค้ด
+  final String barcodeId; // ว่างถ้าเป็นเลขเครื่อง (หรือไม่ระบุ)
+
+  const HistoryNotFound({
+    required this.whName,
+    required this.time,
+    required this.checkQty,
+    this.serial = '',
+    this.barcodeId = '',
+  });
+
+  factory HistoryNotFound.fromJson(Map<String, dynamic> j) => HistoryNotFound(
+        whName: '${j['whName'] ?? ''}',
+        time: '${j['time'] ?? ''}',
+        checkQty: int.tryParse('${j['checkQty']}') ?? 0,
+        serial: '${j['serial'] ?? ''}',
+        barcodeId: '${j['barcodeId'] ?? ''}',
+      );
+}
+
+/// รายละเอียดทั้งรอบ แยกเป็น 2 กลุ่ม (ไม่รวมกัน)
+class HistoryDetail {
+  final List<HistoryFoundItem> found;
+  final List<HistoryNotFound> notFound;
+  const HistoryDetail({this.found = const [], this.notFound = const []});
+
+  /// [data] = ค่าของ "data" ใน response: { found: [...], notfound: [...] }
+  factory HistoryDetail.fromJson(Map<String, dynamic> data) => HistoryDetail(
+        found: [
+          for (final e in (data['found'] as List?) ?? [])
+            HistoryFoundItem.fromJson(Map<String, dynamic>.from(e as Map)),
+        ],
+        notFound: [
+          for (final e in (data['notfound'] as List?) ?? [])
+            HistoryNotFound.fromJson(Map<String, dynamic>.from(e as Map)),
+        ],
+      );
+}
+
+// ═════════════ วันที่ / เวลา ═════════════
 const _thMonths = [
-  'ม.ค.',
-  'ก.พ.',
-  'มี.ค.',
-  'เม.ย.',
-  'พ.ค.',
-  'มิ.ย.',
-  'ก.ค.',
-  'ส.ค.',
-  'ก.ย.',
-  'ต.ค.',
-  'พ.ย.',
-  'ธ.ค.',
+  'ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.',
+  'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.',
 ];
 
 String _two(int n) => n.toString().padLeft(2, '0');
@@ -85,80 +184,16 @@ String formatBeApiDate(DateTime d) =>
 String formatBeLong(DateTime d) =>
     '${_two(d.day)} ${_thMonths[d.month - 1]} ${d.year + 543}';
 
-// ───────────── ข้อมูลประวัติ ─────────────
-class StockHistoryRepo {
-  /// TODO: เปลี่ยนเป็นเรียก API จริง (ส่ง from / to / whId / type)
-  /// ตอนนี้เป็นข้อมูลตัวอย่างตามแบบ — กรองเฉพาะประเภท ไม่กรองวันที่/คลัง
-  static Future<List<HistorySession>> search({
-    required DateTime from,
-    required DateTime to,
-    String whId = '',
-    CountType? type,
-  }) async {
-    await Future.delayed(const Duration(milliseconds: 500));
-    final all = _mock();
-    return type == null ? all : all.where((e) => e.type == type).toList();
-  }
-
-  static List<HistorySession> _mock() {
-    const qtyNames = [
-      ['พัดลมตั้งพื้น 16"', 120, 118],
-      ['เตารีด', 50, 50],
-      ['หม้อหุงข้าว', 30, 28],
-      ['ไมโครเวฟ', 20, 20],
-      ['เครื่องดูดฝุ่น', 15, 15],
-      ['กระติกน้ำร้อน', 40, 39],
-      ['ตู้เย็น 2 ประตู', 12, 12],
-      ['เครื่องซักผ้า', 8, 7],
-    ];
-    return [
-      HistorySession(
-        date: DateTime(2025, 8, 23),
-        round: 3,
-        type: CountType.serial,
-        inspector: 'จักรภัทร ส.',
-        whName: 'คลังแม่กรณ์',
-        timeText: '09:12 - 09:25 น.',
-        lines: const [
-          HistoryLine(serial: 'T2207331962', found: true),
-          HistoryLine(serial: 'T2207331963', found: true),
-          HistoryLine(serial: 'T2207331964', found: false),
-          HistoryLine(serial: 'T2207331965', found: true),
-          HistoryLine(serial: 'T2207331966', found: true),
-        ],
-      ),
-      HistorySession(
-        date: DateTime(2025, 8, 16),
-        round: 2,
-        type: CountType.qty,
-        inspector: 'สมชาย ไ.',
-        whName: 'คลังแม่กรณ์',
-        timeText: '13:40 - 14:20 น.',
-        lines: [
-          for (final r in qtyNames)
-            HistoryLine(
-              product: r[0] as String,
-              systemQty: r[1] as int,
-              actualQty: r[2] as int,
-            ),
-        ],
-      ),
-      HistorySession(
-        date: DateTime(2025, 8, 8),
-        round: 1,
-        type: CountType.qty,
-        inspector: 'อนุวัฒน์ ว.',
-        whName: 'คลังแม่กรณ์',
-        timeText: '10:05 - 11:30 น.',
-        lines: [
-          for (var i = 1; i <= 12; i++)
-            HistoryLine(
-              product: 'สินค้าตัวอย่าง $i',
-              systemQty: 10 + i,
-              actualQty: 10 + i,
-            ),
-        ],
-      ),
-    ];
-  }
+/// "25691114" → DateTime(2026, 11, 14) (คืน null ถ้ารูปแบบไม่ถูกต้อง)
+DateTime? parseBeApiDate(String s) {
+  if (s.length != 8) return null;
+  final y = int.tryParse(s.substring(0, 4));
+  final m = int.tryParse(s.substring(4, 6));
+  final d = int.tryParse(s.substring(6, 8));
+  if (y == null || m == null || d == null) return null;
+  return DateTime(y - 543, m, d);
 }
+
+/// "0950" → "09:50"
+String formatHm(String s) =>
+    s.length == 4 ? '${s.substring(0, 2)}:${s.substring(2)}' : s;

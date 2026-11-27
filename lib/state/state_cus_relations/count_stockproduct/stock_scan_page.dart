@@ -1,29 +1,53 @@
 import 'package:application_thaweeyont/utility/my_constant.dart';
 import 'package:application_thaweeyont/widgets/custom_appbar.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'stock_count_common.dart';
 import 'stock_scan_draft.dart';
 import 'stock_scanner_page.dart';
 
-/// หน้าที่ 2: สแกนเลขเครื่องของสินค้าที่เลือกจากหน้าค้นหา
-/// รับ [item] (มี itemId, whId) และ [draft] (ฉบับร่างที่เก็บรายการสแกนทั้งหมด)
+/// หน้าสินค้า (รวมการสแกนเลขเครื่อง + การนับจำนวน):
+/// - สแกน/กรอกเลขเครื่อง → ลงรายการ "รายการที่สแกนในรอบนี้"
+/// - ปุ่ม "นับจำนวน" เปิดช่องกรอกจำนวน สำหรับสินค้าที่ไม่มีเลขเครื่อง
+///   (API ค้นหาสินค้าไม่บอกว่าสินค้าไหนมีเลขเครื่อง จึงให้ผู้ใช้เลือกเองด้วยปุ่ม)
+/// - หมายเหตุ + ปุ่มบันทึก อยู่ล่างสุดของหน้า
+/// ทั้งเลขเครื่องและจำนวนเก็บเข้าฉบับร่างทันที กดย้อนกลับแล้วยังอยู่ ขึ้นเป็นรายการรอบันทึก
 class StockScanPage extends StatefulWidget {
   final StockItem item;
-  final ScanDraft draft;
-  const StockScanPage({super.key, required this.item, required this.draft});
+  final ScanDraft draft; // ฉบับร่างเลขเครื่อง (+ หมายเหตุ)
+  final QtyDraft qtyDraft; // ฉบับร่างจำนวน
+  const StockScanPage({
+    super.key,
+    required this.item,
+    required this.draft,
+    required this.qtyDraft,
+  });
 
   @override
   State<StockScanPage> createState() => _StockScanPageState();
 }
 
 class _StockScanPageState extends State<StockScanPage> {
-  final _ctrl = TextEditingController();
+  static const _warnBg = Color(0xFFFFF1D6);
+  static const _warnFg = Color(0xFFB26A00);
+
+  final _ctrl = TextEditingController(); // เลขเครื่อง
+  final _qtyCtrl = TextEditingController(); // จำนวนที่ตรวจจริง
+  late final _noteCtrl = TextEditingController(text: widget.draft.note);
+  late bool _showCount; // เปิดช่องนับจำนวนอยู่หรือไม่
 
   @override
   void initState() {
     super.initState();
+    // เคยกรอกจำนวนสินค้านี้ไว้แล้ว → เปิดช่องนับจำนวนพร้อมค่าเดิม
+    final e = widget.qtyDraft.entryOf(widget.item);
+    _showCount = e != null;
+    if (e != null) _qtyCtrl.text = '${e.qty}';
+
     widget.draft.addListener(_onDraftChanged);
+    widget.qtyDraft.addListener(_onDraftChanged);
+
     // ตรวจสอบว่าหน้านี้ได้รับ itemId จากหน้าค้นหาแล้ว (ดูใน Debug Console)
     debugPrint('StockScanPage รับ itemId: ${widget.item.itemId} '
         '(whId: ${widget.item.whId}, branchId: ${widget.item.branchId})');
@@ -32,21 +56,32 @@ class _StockScanPageState extends State<StockScanPage> {
   @override
   void dispose() {
     widget.draft.removeListener(_onDraftChanged);
+    widget.qtyDraft.removeListener(_onDraftChanged);
     _ctrl.dispose();
+    _qtyCtrl.dispose();
+    _noteCtrl.dispose();
     super.dispose();
   }
 
   void _onDraftChanged() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    // บันทึกสำเร็จ → ฉบับร่างถูกล้าง: ล้างหมายเหตุ/จำนวนบนหน้าจอตามไปด้วย
+    if (widget.draft.note != _noteCtrl.text) _noteCtrl.text = widget.draft.note;
+    if (widget.qtyDraft.entryOf(widget.item) == null &&
+        _qtyCtrl.text.isNotEmpty) {
+      _qtyCtrl.clear();
+    }
+    setState(() {});
   }
 
+  // ───────────── เลขเครื่อง ─────────────
   // เปิดกล้องสแกน แล้วนำค่าที่อ่านได้ไปใส่ในช่องเลขเครื่อง
   Future<void> _scan() async {
     FocusScope.of(context).unfocus();
     final code = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => const StockScannerPage()),
     );
-    debugPrint('[หน้าบันทึกสแกน] ได้รับค่าจากกล้อง: $code');
+    debugPrint('[หน้าสินค้า] ได้รับค่าจากกล้อง: $code');
     if (code != null && mounted) {
       setState(() {
         _ctrl.value = TextEditingValue(
@@ -58,20 +93,55 @@ class _StockScanPageState extends State<StockScanPage> {
   }
 
   // กดไอคอนเช็คถูก (หรือ Enter) → เพิ่มเลขเครื่องลงฉบับร่าง
-  void _addSerial() {
+  // คืน false ถ้าเพิ่มไม่ได้ (ซ้ำ)
+  bool _addSerial() {
     final serial = _ctrl.text.trim();
-    if (serial.isEmpty) return;
+    if (serial.isEmpty) return true;
 
     final ok = widget.draft.add(widget.item, serial);
     if (!ok) {
       showAppAlert(context, 'แจ้งเตือน', 'เลขเครื่อง $serial ถูกสแกนแล้ว');
-      return;
+      return false;
     }
     _ctrl.clear();
-    debugPrint('[หน้าบันทึกสแกน] เพิ่มเลขเครื่อง: $serial '
-        '(itemId: ${widget.item.itemId}, whId: ${widget.item.whId}) '
-        'ฉบับร่างรวม ${widget.draft.serialCount} เลขเครื่อง '
-        '/ ${widget.draft.itemCount} สินค้า');
+    return true;
+  }
+
+  // ───────────── นับจำนวน ─────────────
+  // เก็บจำนวนเข้าฉบับร่างทันทีที่พิมพ์ (ช่องว่าง = เอาออกจากฉบับร่าง)
+  void _syncQty() {
+    final qty = int.tryParse(_qtyCtrl.text.trim());
+    if (qty == null) {
+      widget.qtyDraft.remove(widget.item);
+    } else {
+      widget.qtyDraft.setQty(widget.item, qty);
+    }
+  }
+
+  void _bump(int delta) {
+    final cur = int.tryParse(_qtyCtrl.text.trim()) ?? 0;
+    final next = (cur + delta).clamp(0, 999999);
+    _qtyCtrl.value = TextEditingValue(
+      text: '$next',
+      selection: TextSelection.collapsed(offset: '$next'.length),
+    );
+    _syncQty();
+  }
+
+  void _clearQty() {
+    _qtyCtrl.clear();
+    widget.qtyDraft.remove(widget.item);
+    setState(() => _showCount = false);
+  }
+
+  // ───────────── บันทึก ─────────────
+  Future<void> _save() async {
+    FocusScope.of(context).unfocus();
+    // เลขเครื่องที่พิมพ์ค้างไว้แต่ยังไม่กดยืนยัน → เพิ่มให้ก่อนบันทึก
+    if (_ctrl.text.trim().isNotEmpty && !_addSerial()) return;
+    final ok = await saveCountDraft(context, widget.draft, widget.qtyDraft);
+    // บันทึกสำเร็จ (กดตกลงที่กล่อง "สำเร็จ" แล้ว) → กลับหน้ารายการ ไม่ค้างที่หน้านี้
+    if (ok && mounted) Navigator.of(context).pop();
   }
 
   String _v(String s) => s.isEmpty ? '-' : s;
@@ -79,6 +149,7 @@ class _StockScanPageState extends State<StockScanPage> {
   String _hm(DateTime t) =>
       '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 
+  // ───────────── ส่วนประกอบ ─────────────
   Widget _entryRow(int index, int total, DraftSerial e) {
     return Container(
       decoration: BoxDecoration(
@@ -108,10 +179,184 @@ class _StockScanPageState extends State<StockScanPage> {
     );
   }
 
+  // ปุ่มเปิด/ปิดช่องนับจำนวน — เป็นปุ่มรอง (ขอบบาง) ใต้ช่องเลขเครื่อง
+  // ยังไม่ได้นับ: สีฟ้า "นับจำนวน (สินค้าไม่มีเลขเครื่อง)"
+  // นับแล้ว: เปลี่ยนเป็นสีส้ม "นับจำนวนแล้ว N ชิ้น · รอบันทึก" ให้เห็นสถานะแม้พับช่องอยู่
+  Widget _countToggle() {
+    final e = widget.qtyDraft.entryOf(widget.item);
+    final counted = e != null;
+    final fg = counted ? _warnFg : kBlue;
+    return Material(
+      color: counted ? _warnBg : Colors.white,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => setState(() => _showCount = !_showCount),
+        child: Container(
+          height: 48,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: counted ? const Color(0xFFF5A623) : kBlue.withValues(alpha: 0.45),
+              width: counted ? 1.5 : 1,
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.calculate_outlined, color: fg),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  counted
+                      ? 'นับจำนวนแล้ว ${e!.qty} ชิ้น · รอบันทึก'
+                      : 'นับจำนวน (สินค้าไม่มีเลขเครื่อง)',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: appText(color: fg, weight: FontWeight.w600, size: 14.5),
+                ),
+              ),
+              Icon(
+                _showCount
+                    ? Icons.keyboard_arrow_up_rounded
+                    : Icons.keyboard_arrow_down_rounded,
+                color: fg,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _stepBtn(IconData icon, VoidCallback onTap) => Material(
+        color: Colors.white,
+        shape: CircleBorder(
+            side: BorderSide(color: kBlue.withValues(alpha: 0.35))),
+        child: IconButton(
+          icon: Icon(icon, color: kBlue),
+          onPressed: onTap,
+        ),
+      );
+
+  Widget _countCard() {
+    final it = widget.item;
+    final qty = int.tryParse(_qtyCtrl.text.trim());
+    final diff = qty != null && qty != it.qty;
+    final serialN = widget.draft.countOf(it);
+
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.only(top: 10),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: kPanel.withValues(alpha: 0.6),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: kBlue.withValues(alpha: 0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                  child: Text('จำนวนในระบบ', style: appText(size: 14))),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text('${it.qty} ชิ้น',
+                    style: appText(weight: FontWeight.w600, size: 14)),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text('จำนวนที่ตรวจจริง',
+              style: appText(weight: FontWeight.w600, size: 14)),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              _stepBtn(Icons.remove, () => _bump(-1)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: TextField(
+                  controller: _qtyCtrl,
+                  textAlign: TextAlign.center,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  onChanged: (_) => _syncQty(),
+                  style: appText(weight: FontWeight.w600, size: 18),
+                  decoration: InputDecoration(
+                    hintText: '0',
+                    hintStyle: appText(
+                        color: kNavy.withValues(alpha: 0.3), size: 18),
+                    suffixText: 'ชิ้น',
+                    suffixStyle: appText(size: 14),
+                    filled: true,
+                    fillColor: Colors.white,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 12, vertical: 12),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide:
+                          BorderSide(color: kBlue.withValues(alpha: 0.25)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(10),
+                      borderSide:
+                          BorderSide(color: kBlue.withValues(alpha: 0.25)),
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              _stepBtn(Icons.add, () => _bump(1)),
+            ],
+          ),
+          if (diff) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: _warnBg,
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: Text('จำนวนไม่เท่ากับในระบบ',
+                  style: appText(color: _warnFg, size: 12.5)),
+            ),
+          ],
+          if (serialN > 0) ...[
+            const SizedBox(height: 10),
+            Text(
+              'สินค้านี้มีเลขเครื่องที่สแกนไว้แล้ว $serialN รายการ '
+              '— โดยปกติใช้เลขเครื่องหรือจำนวนอย่างใดอย่างหนึ่ง',
+              style: appText(size: 12.5, color: _warnFg),
+            ),
+          ],
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton.icon(
+              onPressed: _clearQty,
+              icon: const Icon(Icons.delete_outline, size: 18, color: kErrFg),
+              label: Text('ล้างจำนวน',
+                  style: appText(color: kErrFg, size: 13.5)),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final it = widget.item;
     final scanned = widget.draft.serialsOf(it);
+    final hasPending = widget.draft.hasUnsaved || widget.qtyDraft.hasUnsaved;
+
     return Scaffold(
       appBar: const CustomAppbar(title: 'ตรวจนับสต็อคสินค้า'),
       body: GestureDetector(
@@ -122,6 +367,8 @@ class _StockScanPageState extends State<StockScanPage> {
           children: [
             SegmentTabs(index: 0, onChanged: (_) {}),
             const SizedBox(height: 16),
+
+            // การ์ดสินค้า
             Panel(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -147,19 +394,22 @@ class _StockScanPageState extends State<StockScanPage> {
               ),
             ),
             const SizedBox(height: 16),
+
+            // เลขเครื่อง
             SerialField(
               controller: _ctrl,
               hint: 'สแกนเลขเครื่อง หรือกรอกเอง',
               onScanTap: _scan,
-              onSubmit: _addSerial,
+              onSubmit: () => _addSerial(),
             ),
-            const SizedBox(height: 12),
-            // บันทึกฉบับร่างทั้งหมด (ทุกสินค้า ทุกคลังที่สแกนไว้) ในครั้งเดียว
-            PrimaryButton(
-              label: 'บันทึกการสแกน',
-              onPressed: () => saveScanDraft(context, widget.draft),
-            ),
+
+            // นับจำนวน (ปุ่มเปิดช่อง)
+            const SizedBox(height: 10),
+            _countToggle(),
+            if (_showCount) _countCard(),
             const SizedBox(height: 16),
+
+            // รายการที่สแกนในรอบนี้
             Panel(
               color: Colors.white,
               padding: const EdgeInsets.all(12),
@@ -192,6 +442,51 @@ class _StockScanPageState extends State<StockScanPage> {
                   ],
                 ],
               ),
+            ),
+            const SizedBox(height: 16),
+
+            // หมายเหตุ (ใช้ร่วมกับทั้งรอบที่จะบันทึก)
+            Text('หมายเหตุ (ถ้ามี)',
+                style: appText(weight: FontWeight.w600, size: 16)),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _noteCtrl,
+              onChanged: (v) => widget.draft.note = v,
+              maxLines: 3,
+              style: appText(),
+              decoration: InputDecoration(
+                hintText: 'ระบุเพิ่มเติม (ถ้ามี)',
+                hintStyle: appText(color: kNavy.withValues(alpha: 0.4)),
+                filled: true,
+                fillColor: Colors.white,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: kBlue.withValues(alpha: 0.25)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(color: kBlue.withValues(alpha: 0.25)),
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+
+            // ปุ่มบันทึก (ล่างสุด)
+            if (hasPending)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Text(
+                  'จะบันทึกทุกรายการที่รอบันทึก '
+                  '${combinedItemCount(widget.draft, widget.qtyDraft)} สินค้า '
+                  '(ทุกคลัง) พร้อมกัน',
+                  textAlign: TextAlign.center,
+                  style: appText(size: 13, color: Colors.grey.shade700),
+                ),
+              ),
+            PrimaryButton(
+              label: 'บันทึก',
+              icon: Icons.save_outlined,
+              onPressed: _save,
             ),
           ],
         ),

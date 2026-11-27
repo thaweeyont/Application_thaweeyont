@@ -138,9 +138,9 @@ class SegmentTabs extends StatelessWidget {
 
     return Row(
       children: [
-        tab(0, 'สแกนเลขเครื่อง / บาร์โค้ด'),
+        tab(0, 'ตรวจนับสินค้า'),
         const SizedBox(width: 8),
-        tab(1, 'นับจำนวนสินค้า(ไม่มีเลขเครื่อง)'),
+        tab(1, 'ตรวจนับอะไหล่'),
       ],
     );
   }
@@ -279,12 +279,16 @@ class PickerField extends StatelessWidget {
   final String? valueText;
   final VoidCallback onTap;
   final VoidCallback onClear;
+
+  /// false = ไม่แสดงปุ่มวงกลมแว่นขยายด้านขวา (แตะที่ช่องเพื่อเลือกได้เหมือนเดิม)
+  final bool showButton;
   const PickerField({
     super.key,
     required this.label,
     required this.valueText,
     required this.onTap,
     required this.onClear,
+    this.showButton = true,
   });
 
   @override
@@ -325,21 +329,25 @@ class PickerField extends StatelessWidget {
                           padding: EdgeInsets.all(4),
                           child: Icon(Icons.close, size: 18, color: kNavy),
                         ),
-                      ),
+                      )
+                    else if (!showButton)
+                      const Icon(Icons.arrow_drop_down, color: kNavy),
                   ],
                 ),
               ),
             ),
           ),
-          const SizedBox(width: 8),
-          Material(
-            color: kBlue,
-            shape: const CircleBorder(),
-            child: IconButton(
-              icon: const Icon(Icons.search, color: Colors.white),
-              onPressed: onTap,
+          if (showButton) ...[
+            const SizedBox(width: 8),
+            Material(
+              color: kBlue,
+              shape: const CircleBorder(),
+              child: IconButton(
+                icon: const Icon(Icons.search, color: Colors.white),
+                onPressed: onTap,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

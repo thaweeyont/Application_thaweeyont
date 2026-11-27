@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:application_thaweeyont/utility/my_constant.dart';
 import 'package:application_thaweeyont/widgets/custom_appbar.dart';
 import 'package:flutter/material.dart';
@@ -8,9 +6,8 @@ import 'stock_count_common.dart';
 import 'stock_history_models.dart';
 import 'stock_item_api.dart';
 
-/// หน้า "รายละเอียดการตรวจนับ" ของแต่ละรอบ
-/// - แบบสแกนเลขเครื่อง: ลำดับ / เลขเครื่อง / สถานะ / หมายเหตุ
-/// - แบบนับจำนวน: ลำดับ / สินค้า / จำนวนในระบบ / จำนวนที่ตรวจจริง / หมายเหตุ
+/// หน้า "รายละเอียดการตรวจนับ" ของแต่ละรอบ (API inventorycount/checkHistoryDetail)
+/// แยกแสดง 2 กลุ่มไม่รวมกัน: "พบในระบบ" (found) และ "ไม่พบในระบบ" (notfound)
 class StockHistoryDetailPage extends StatefulWidget {
   final HistorySession session;
   const StockHistoryDetailPage({super.key, required this.session});
@@ -20,20 +17,27 @@ class StockHistoryDetailPage extends StatefulWidget {
 }
 
 class _StockHistoryDetailPageState extends State<StockHistoryDetailPage> {
-  bool _showAll = false;
+  final _scroll = ScrollController();
+  HistoryDetail? _detail; // null = ยังไม่โหลดเสร็จ
+
+  static const _warnBg = Color(0xFFFFF1D6); // ส้ม: มีในระบบแต่สาขา/คลังไม่ตรง
+  static const _warnFg = Color(0xFFB26A00);
 
   @override
   void initState() {
     super.initState();
-    if (widget.session.tranId.isNotEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _loadDetail());
-    }
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadDetail());
   }
 
-  // เรียก API รายละเอียดด้วย tranId
-  // TODO: แปลง response เป็นรายการในตาราง (รอรูปแบบ response เมื่อพบข้อมูล)
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
   Future<void> _loadDetail() async {
     showProgressLoading(context);
+
     Map<String, dynamic>? res;
     Object? error;
     try {
@@ -53,10 +57,17 @@ class _StockHistoryDetailPageState extends State<StockHistoryDetailPage> {
       showAppAlert(context, 'แจ้งเตือน', msg, type: AlertType.error);
       return;
     }
-    debugPrint(
-        '[รายละเอียดประวัติ] ${res == null ? 'ไม่พบข้อมูล' : jsonEncode(res)}');
+
+    // response: { status, data: { found: [...], notfound: [...] } }
+    final data = res?['data'];
+    setState(() {
+      _detail = data is Map
+          ? HistoryDetail.fromJson(Map<String, dynamic>.from(data))
+          : const HistoryDetail();
+    });
   }
 
+  // ───────────── ส่วนประกอบ ─────────────
   Widget _kv(String k, String v) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 5),
         child: Row(
@@ -72,105 +83,185 @@ class _StockHistoryDetailPageState extends State<StockHistoryDetailPage> {
         ),
       );
 
-  Widget _head(String t, {TextAlign align = TextAlign.left}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Text(t,
-            textAlign: align,
-            style: appText(weight: FontWeight.w600, size: 12.5)),
+  Widget _chip(String text, Color bg, Color fg) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+        decoration:
+            BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
+        child: Text(text,
+            style: appText(color: fg, weight: FontWeight.w600, size: 12)),
       );
 
-  Widget _cell(String t, {TextAlign align = TextAlign.left}) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Text(t.isEmpty ? '-' : t,
-            textAlign: align, style: appText(size: 13, color: Colors.black)),
-      );
-
-  Widget _statusChip(bool found) => Align(
-        alignment: Alignment.centerLeft,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          decoration: BoxDecoration(
-            color: found ? kOkBg : kErrBg,
-            borderRadius: BorderRadius.circular(14),
+  Widget _groupHeader(IconData icon, Color color, String title, int count) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 22),
+          const SizedBox(width: 8),
+          Expanded(
+            child:
+                Text(title, style: appText(weight: FontWeight.w700, size: 16)),
           ),
-          child: Text(found ? 'พบในระบบ' : 'ไม่พบในระบบ',
-              style: appText(
-                  color: found ? kOkFg : kErrFg,
-                  weight: FontWeight.w600,
-                  size: 12)),
-        ),
-      );
-
-  BoxDecoration get _rowLine => BoxDecoration(
-        border: Border(top: BorderSide(color: kBlue.withValues(alpha: 0.12))),
-      );
-
-  Widget _serialTable(List<HistoryLine> rows) {
-    return Table(
-      columnWidths: const {
-        0: FixedColumnWidth(40),
-        1: FlexColumnWidth(3),
-        2: FlexColumnWidth(2.8),
-        3: FlexColumnWidth(1.4),
-      },
-      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-      children: [
-        TableRow(children: [
-          _head('ลำดับ'),
-          _head('เลขเครื่อง'),
-          _head('สถานะ'),
-          _head('หมายเหตุ', align: TextAlign.center),
-        ]),
-        for (var i = 0; i < rows.length; i++)
-          TableRow(decoration: _rowLine, children: [
-            _cell('${i + 1}'),
-            _cell(rows[i].serial),
-            _statusChip(rows[i].found),
-            _cell(rows[i].note, align: TextAlign.center),
-          ]),
-      ],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Text('$count รายการ',
+                style:
+                    appText(color: color, weight: FontWeight.w600, size: 12.5)),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _qtyTable(List<HistoryLine> rows) {
-    return Table(
-      columnWidths: const {
-        0: FixedColumnWidth(36),
-        1: FlexColumnWidth(3),
-        2: FlexColumnWidth(1.7),
-        3: FlexColumnWidth(1.7),
-        4: FlexColumnWidth(1.4),
-      },
-      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+  Widget _card(Widget child) => Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: kBlue.withValues(alpha: 0.12)),
+        ),
+        child: child,
+      );
+
+  Widget _meta(String whName, String time) => Text(
+        'คลัง ${whName.isEmpty ? '-' : whName} · ${formatHm(time)} น.',
+        style: appText(size: 12.5, color: Colors.grey.shade600),
+      );
+
+  Widget _qtyBox(String label, int value, {bool highlight = false}) =>
+      Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: highlight ? _warnBg : kPanel,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Text('$label $value',
+            style: appText(
+                color: highlight ? _warnFg : kNavy,
+                weight: FontWeight.w600,
+                size: 12.5)),
+      );
+
+  // ───────────── กลุ่ม "พบในระบบ" ─────────────
+  Widget _foundCard(HistoryFoundItem it) {
+    return _card(Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        TableRow(children: [
-          _head('ลำดับ'),
-          _head('สินค้า'),
-          _head('จำนวนใน\nระบบ', align: TextAlign.center),
-          _head('จำนวนที่\nตรวจจริง', align: TextAlign.center),
-          _head('หมายเหตุ', align: TextAlign.center),
-        ]),
-        for (var i = 0; i < rows.length; i++)
-          TableRow(decoration: _rowLine, children: [
-            _cell('${i + 1}'),
-            _cell(rows[i].product),
-            _cell('${rows[i].systemQty}', align: TextAlign.center),
-            _cell('${rows[i].actualQty}', align: TextAlign.center),
-            _cell(rows[i].note, align: TextAlign.center),
-          ]),
+        Text(it.itemName.isEmpty ? '-' : it.itemName,
+            style: appText(
+                weight: FontWeight.w600, size: 14, color: Colors.black)),
+        const SizedBox(height: 4),
+        _meta(it.whName, it.time),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            _qtyBox('ตรวจนับ', it.checkQty),
+            _qtyBox('ในระบบ', it.stockQty, highlight: it.qtyDiffers),
+            if (it.qtyDiffers) _chip('จำนวนไม่เท่ากัน', _warnBg, _warnFg),
+          ],
+        ),
+        // สินค้าที่มีเลขเครื่อง: แสดงเลขเครื่องพร้อมสถานะสาขา/คลัง
+        if (it.hasSerial) ...[
+          const SizedBox(height: 10),
+          Text('เลขเครื่อง',
+              style: appText(weight: FontWeight.w600, size: 12.5)),
+          for (final s in it.serials)
+            Container(
+              decoration: BoxDecoration(
+                border: Border(
+                    top: BorderSide(color: kBlue.withValues(alpha: 0.12))),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(s.serial,
+                        style: appText(size: 13, color: Colors.black)),
+                  ),
+                  s.matched
+                      ? _chip('สาขา/คลังตรงกัน', kOkBg, kOkFg)
+                      : _chip('สาขา/คลังไม่ตรงกัน', _warnBg, _warnFg),
+                ],
+              ),
+            ),
+        ],
       ],
+    ));
+  }
+
+  // ───────────── กลุ่ม "ไม่พบในระบบ" ─────────────
+  Widget _notFoundCard(HistoryNotFound it) {
+    final String title;
+    if (it.serial.isNotEmpty) {
+      title = 'เลขเครื่อง ${it.serial}';
+    } else if (it.barcodeId.isNotEmpty) {
+      title = 'บาร์โค้ด ${it.barcodeId}';
+    } else {
+      title = 'ไม่ระบุหมายเลข';
+    }
+    return _card(Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title,
+                  style: appText(
+                      weight: FontWeight.w600, size: 14, color: Colors.black)),
+              const SizedBox(height: 4),
+              _meta(it.whName, it.time),
+            ],
+          ),
+        ),
+        _chip('จำนวน ${it.checkQty}', kErrBg, kErrFg),
+      ],
+    ));
+  }
+
+  Widget _group({
+    required IconData icon,
+    required Color color,
+    required String title,
+    required int count,
+    required List<Widget> cards,
+  }) {
+    return Panel(
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        children: [
+          _groupHeader(icon, color, title, count),
+          if (cards.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Text('ไม่มีรายการ',
+                  style: appText(size: 13.5, color: Colors.grey.shade600)),
+            )
+          else
+            ...cards,
+        ],
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
     final s = widget.session;
-    final rows = _showAll ? s.lines : s.lines.take(5).toList();
-    final isSerial = s.type == CountType.serial;
+    final d = _detail;
 
     return Scaffold(
       appBar: const CustomAppbar(title: 'รายละเอียดการตรวจนับ'),
+      floatingActionButton: BackToTopButton(controller: _scroll),
       body: ListView(
+        controller: _scroll,
         padding: const EdgeInsets.all(16),
         children: [
           Panel(
@@ -189,7 +280,7 @@ class _StockHistoryDetailPageState extends State<StockHistoryDetailPage> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text.rich(TextSpan(
-                        text: formatBeLong(s.date),
+                        text: s.dateText,
                         style: appText(weight: FontWeight.w700, size: 16),
                         children: [
                           TextSpan(
@@ -200,65 +291,35 @@ class _StockHistoryDetailPageState extends State<StockHistoryDetailPage> {
                         ],
                       )),
                       const SizedBox(height: 6),
-                      _kv('ประเภท', s.type.label),
-                      _kv('คลัง', s.whName),
+                      if (s.type != null) _kv('ประเภท', s.type!.label),
+                      if (s.whName.isNotEmpty) _kv('คลัง', s.whName),
                       _kv('ผู้ตรวจ', s.inspector),
                       _kv('เวลา', s.timeText),
+                      if (s.note.isNotEmpty) _kv('หมายเหตุ', s.note),
                     ],
                   ),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
-          Panel(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 10),
-                  child: Text('รายการที่ตรวจนับ (${s.count} รายการ)',
-                      style: appText(weight: FontWeight.w700, size: 16)),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: isSerial ? _serialTable(rows) : _qtyTable(rows),
-                ),
-                if (s.lines.length > 5) ...[
-                  const SizedBox(height: 8),
-                  InkWell(
-                    onTap: () => setState(() => _showAll = !_showAll),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(vertical: 12),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Text(_showAll ? 'ย่อรายการ' : 'ดูเพิ่มเติม',
-                              style: appText(
-                                  color: kBlue, weight: FontWeight.w600)),
-                          Icon(
-                              _showAll
-                                  ? Icons.keyboard_arrow_up
-                                  : Icons.keyboard_arrow_down,
-                              color: kBlue),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ],
+          if (d != null) ...[
+            const SizedBox(height: 16),
+            _group(
+              icon: Icons.check_circle_rounded,
+              color: kOkFg,
+              title: 'พบในระบบ',
+              count: d.found.length,
+              cards: [for (final it in d.found) _foundCard(it)],
             ),
-          ),
+            const SizedBox(height: 16),
+            _group(
+              icon: Icons.error_rounded,
+              color: kErrFg,
+              title: 'ไม่พบในระบบ',
+              count: d.notFound.length,
+              cards: [for (final it in d.notFound) _notFoundCard(it)],
+            ),
+          ],
         ],
       ),
     );

@@ -4,6 +4,56 @@ import 'package:application_thaweeyont/utility/my_constant.dart';
 import 'package:flutter/material.dart';
 
 import 'stock_count_common.dart';
+import 'stock_item_api.dart';
+
+/// รวมฉบับร่างของทั้งสองแท็บเป็น body เดียว
+/// API บันทึกรับหลายรายการ หลายคลังในคำขอเดียว: แต่ละคลัง (whId) มี items ทั้งแบบ
+/// {id, qty} (นับจำนวน) และ {id, serials} (สแกนเลขเครื่อง) รวมอยู่ด้วยกัน
+Map<String, dynamic> buildCombinedBody(
+  ScanDraft scan,
+  QtyDraft qty, {
+  String note = '',
+}) {
+  final byWh = <String, Map<String, dynamic>>{}; // whId → {whId, time, items}
+
+  void merge(Map<String, dynamic> body) {
+    for (final a in (body['stockArrs'] as List)) {
+      final m = a as Map<String, dynamic>;
+      final wh = m['whId'] as String;
+      final cur = byWh.putIfAbsent(
+          wh, () => {'whId': wh, 'time': m['time'], 'items': <dynamic>[]});
+      // เวลา "HHmm" เทียบเป็นข้อความได้ → เก็บเวลาที่เร็วที่สุดของคลังนั้น
+      if ((m['time'] as String).compareTo(cur['time'] as String) < 0) {
+        cur['time'] = m['time'];
+      }
+      (cur['items'] as List).addAll(m['items'] as List);
+    }
+  }
+
+  merge(qty.toBody());
+  merge(scan.toBody());
+
+  final whIds = byWh.keys.toList()..sort();
+  return {
+    'note': note,
+    'stockArrs': [for (final k in whIds) byWh[k]!],
+  };
+}
+
+/// จำนวนสินค้าที่รอบันทึก (นับสินค้าที่มีทั้งเลขเครื่องและจำนวนเป็น 1 รายการ)
+int combinedItemCount(ScanDraft scan, QtyDraft qty) =>
+    {...scan.keys, ...qty.keys}.length;
+
+/// พิมพ์ฉบับร่างรวม (ทั้งสองแท็บ ทุกคลัง) ในรูปแบบ body ที่พร้อมส่ง API
+/// ใช้ตรวจว่าข้อมูลครบก่อนต่อ API — หมายเหตุ (note) จะใส่ตอนกดบันทึกทั้งหมด
+void printCombinedDraft(ScanDraft scan, QtyDraft qty) {
+  final body = buildCombinedBody(scan, qty);
+  final whCount = (body['stockArrs'] as List).length;
+  debugPrint('[ฉบับร่างรวม] $whCount คลัง | '
+      'สแกนเลขเครื่อง ${scan.serialCount} เลขเครื่อง / ${scan.itemCount} สินค้า | '
+      'นับจำนวน ${qty.itemCount} สินค้า (${qty.totalQty} ชิ้น)\n'
+      'พร้อมส่ง API:\n${const JsonEncoder.withIndent('  ').convert(body)}');
+}
 
 // ═════════════ ฉบับร่างการสแกน (ยังไม่บันทึก) ═════════════
 
@@ -26,6 +76,16 @@ class DraftEntry {
 class ScanDraft extends ChangeNotifier {
   final Map<String, DraftEntry> _entries = {};
 
+  /// หมายเหตุของการบันทึก (ใช้ร่วมกันทุกหน้า เพราะ API รับ note ชุดเดียว)
+  /// เก็บเป็นฟิลด์ธรรมดา ไม่แจ้งเตือนผู้ฟังทุกครั้งที่พิมพ์
+  String note = '';
+
+  /// คีย์ (whId|itemId) ของสินค้าที่มีเลขเครื่องค้างอยู่
+  Set<String> get keys => {
+        for (final e in _entries.entries)
+          if (e.value.serials.isNotEmpty) e.key
+      };
+
   String _key(StockItem it) => '${it.whId}|${it.itemId}';
 
   /// เลขเครื่องของสินค้านี้ (เรียกใหม่สุดก่อน)
@@ -37,6 +97,12 @@ class ScanDraft extends ChangeNotifier {
   int countOf(StockItem it) => _entries[_key(it)]?.serials.length ?? 0;
 
   bool get hasUnsaved => _entries.values.any((e) => e.serials.isNotEmpty);
+
+  /// สินค้าที่มีเลขเครื่องค้างอยู่ (ใช้แสดงในหน้าตรวจสอบก่อนบันทึก)
+  List<DraftEntry> get entries => [
+        for (final e in _entries.values)
+          if (e.serials.isNotEmpty) e
+      ];
   int get itemCount =>
       _entries.values.where((e) => e.serials.isNotEmpty).length;
   int get serialCount =>
@@ -96,6 +162,87 @@ class ScanDraft extends ChangeNotifier {
                   'id': e.item.itemId,
                   'serials': e.serials.map((s) => s.serial).toList(),
                 }
+            ],
+          }
+      ],
+    };
+  }
+}
+
+// ═════════════ ฉบับร่างการนับจำนวน (แท็บนับจำนวนสินค้า ไม่มีเลขเครื่อง) ═════════════
+
+/// สินค้าหนึ่งรายการ (itemId + whId) ที่นับจำนวนไว้แล้ว รอบันทึก
+class QtyEntry {
+  final StockItem item;
+  int qty; // จำนวนที่ตรวจจริง
+  String
+      note; // หมายเหตุของสินค้านี้ (API รับ note ชุดเดียวระดับบนสุด จึงยังไม่ได้ส่งค่านี้)
+  final DateTime time;
+  QtyEntry(this.item, this.qty, this.note, this.time);
+}
+
+/// เก็บจำนวนที่นับไว้ทั้งหมดก่อนกดบันทึกครั้งเดียว (หลายสินค้า หลายคลัง)
+/// ทำงานเหมือน [ScanDraft] แต่เก็บเป็นจำนวน ไม่ใช่เลขเครื่อง
+class QtyDraft extends ChangeNotifier {
+  final Map<String, QtyEntry> _entries = {};
+
+  /// คีย์ (whId|itemId) ของสินค้าที่กรอกจำนวนไว้
+  Set<String> get keys => _entries.keys.toSet();
+
+  String _key(StockItem it) => '${it.whId}|${it.itemId}';
+
+  QtyEntry? entryOf(StockItem it) => _entries[_key(it)];
+
+  bool get hasUnsaved => _entries.isNotEmpty;
+
+  /// สินค้าที่กรอกจำนวนไว้ (ใช้แสดงในหน้าตรวจสอบก่อนบันทึก)
+  List<QtyEntry> get entries => _entries.values.toList();
+  int get itemCount => _entries.length;
+  int get totalQty => _entries.values.fold(0, (sum, e) => sum + e.qty);
+
+  /// เพิ่มหรือแก้ไขจำนวนของสินค้า (นับซ้ำ = ทับค่าเดิม)
+  void setQty(StockItem it, int qty, {String note = ''}) {
+    final k = _key(it);
+    final old = _entries[k];
+    if (old == null) {
+      _entries[k] = QtyEntry(it, qty, note, DateTime.now());
+    } else {
+      old.qty = qty;
+      old.note = note;
+    }
+    notifyListeners();
+  }
+
+  void remove(StockItem it) {
+    if (_entries.remove(_key(it)) != null) notifyListeners();
+  }
+
+  void clear() {
+    _entries.clear();
+    notifyListeners();
+  }
+
+  /// body ตามรูปแบบตัวอย่างของ API บันทึก:
+  /// { note, stockArrs: [ { whId, time: "HHmm", items: [ {id, qty} ] } ] }
+  Map<String, dynamic> toBody({String note = ''}) {
+    final byWh = <String, List<QtyEntry>>{};
+    for (final e in _entries.values) {
+      byWh.putIfAbsent(e.item.whId, () => []).add(e);
+    }
+    String hhmm(DateTime t) =>
+        '${t.hour.toString().padLeft(2, '0')}${t.minute.toString().padLeft(2, '0')}';
+    return {
+      'note': note,
+      'stockArrs': [
+        for (final wh in byWh.entries)
+          {
+            'whId': wh.key,
+            // เวลาที่นับรายการแรกของคลังนั้น
+            'time': hhmm(wh.value
+                .map((e) => e.time)
+                .reduce((a, b) => a.isBefore(b) ? a : b)),
+            'items': [
+              for (final e in wh.value) {'id': e.item.itemId, 'qty': e.qty}
             ],
           }
       ],
@@ -203,78 +350,63 @@ Future<bool?> showAppConfirm(
   );
 }
 
-// ═════════════ บันทึกทั้งหมด (หน้าหลักและหน้าสแกนเรียกใช้ร่วมกัน) ═════════════
-class _NoteDialog extends StatefulWidget {
-  const _NoteDialog();
+// ═════════════ บันทึก (หน้าตรวจสอบและหน้าสินค้าเรียกใช้ร่วมกัน) ═════════════
 
-  @override
-  State<_NoteDialog> createState() => _NoteDialogState();
-}
+/// เรียก API บันทึก (inventorycount/save) ด้วยฉบับร่างรวมทั้งสองแบบ (เลขเครื่อง + จำนวน)
+/// ทุกสินค้า ทุกคลัง พร้อมหน้าโหลดและแจ้งผล สำเร็จ → ล้างฉบับร่าง แล้วคืน true
+Future<bool> submitCountDraft(
+  BuildContext context,
+  ScanDraft scan,
+  QtyDraft qty, {
+  String note = '',
+}) async {
+  final body = buildCombinedBody(scan, qty, note: note);
+  debugPrint('[บันทึก] ส่ง inventorycount/save body:\n'
+      '${const JsonEncoder.withIndent('  ').convert(body)}');
 
-class _NoteDialogState extends State<_NoteDialog> {
-  final _ctrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
+  showProgressLoading(context);
+  Map<String, dynamic>? res;
+  Object? error;
+  try {
+    res = await StockItemApi.saveInventoryCount(context, body);
+  } catch (e) {
+    error = e;
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: Text('บันทึกการสแกน',
-          style: appText(weight: FontWeight.w600, size: 18)),
-      content: TextField(
-        controller: _ctrl,
-        maxLines: 3,
-        style: appText(),
-        decoration: InputDecoration(
-          hintText: 'หมายเหตุ (ถ้ามี)',
-          hintStyle: appText(color: kNavy.withValues(alpha: 0.4)),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text('ยกเลิก', style: appText(color: Colors.grey.shade700)),
-        ),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: kBlue),
-          onPressed: () => Navigator.pop(context, _ctrl.text.trim()),
-          child: Text('บันทึก', style: appText(color: Colors.white)),
-        ),
-      ],
-    );
+  if (error is SessionExpiredException) return false; // ไปหน้า Login แล้ว
+  if (!context.mounted) return false;
+  Navigator.pop(context); // ปิด loading
+
+  if (error != null) {
+    final msg = error is ApiException ? error.message : 'กรุณาแจ้งผู้ดูแลระบบ';
+    showAppAlert(context, 'แจ้งเตือน', msg, type: AlertType.error);
+    return false;
   }
+  if (res?['status'] != 'success') {
+    showAppAlert(context, 'บันทึกไม่สำเร็จ',
+        '${res?['message'] ?? 'กรุณาแจ้งผู้ดูแลระบบ'}',
+        type: AlertType.error);
+    return false;
+  }
+
+  scan.note =
+      ''; // ล้างหมายเหตุก่อน เพื่อให้หน้าจอที่ฟังอยู่ล้างช่องหมายเหตุตามตอน clear()
+  scan.clear();
+  qty.clear();
+  await showAppAlert(context, 'สำเร็จ', 'บันทึกข้อมูลเรียบร้อย',
+      type: AlertType.success);
+  return true;
 }
 
-/// กดบันทึกทั้งหมด: ถามหมายเหตุ แล้วสร้าง body ตามรูปแบบ API
-/// TODO: ยังไม่ได้เชื่อม API บันทึก — ตอนนี้พิมพ์ body ใน Debug Console เท่านั้น
-/// เมื่อต่อ API แล้ว: เรียก API ด้วย body นี้ ถ้าสำเร็จให้ draft.clear()
-Future<void> saveScanDraft(BuildContext context, ScanDraft draft) async {
+/// กดบันทึกจากหน้าสินค้า: ใช้หมายเหตุที่กรอกไว้ในหน้านั้น แล้วบันทึกเลย
+/// (ไม่ผ่านหน้าตรวจสอบ) — บันทึกฉบับร่างรวมทุกสินค้า ทุกคลัง
+Future<bool> saveCountDraft(
+    BuildContext context, ScanDraft scan, QtyDraft qty) async {
   FocusScope.of(context).unfocus();
-  if (!draft.hasUnsaved) {
-    showAppAlert(context, 'แจ้งเตือน', 'ยังไม่มีรายการที่สแกน',
+  if (!(scan.hasUnsaved || qty.hasUnsaved)) {
+    showAppAlert(context, 'แจ้งเตือน', 'ยังไม่มีรายการที่ต้องบันทึก',
         type: AlertType.info);
-    return;
+    return false;
   }
-
-  final note = await showDialog<String>(
-    context: context,
-    builder: (_) => const _NoteDialog(),
-  );
-  if (note == null || !context.mounted) return; // กดยกเลิก
-
-  final body = draft.toBody(note: note);
-  debugPrint('[บันทึกสแกน] body: ${jsonEncode(body)}');
-
-  showAppAlert(
-    context,
-    'แจ้งเตือน',
-    'ยังไม่ได้เชื่อม API บันทึก\n(พิมพ์ข้อมูลที่จะส่งไว้ใน Debug Console แล้ว)',
-    type: AlertType.info,
-  );
+  return submitCountDraft(context, scan, qty, note: scan.note.trim());
 }
