@@ -43,9 +43,6 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
   late final _noteCtrl = TextEditingController(text: widget.scan.note);
   final _scroll = ScrollController();
 
-  static const _warnBg = Color(0xFFFFF1D6);
-  static const _warnFg = Color(0xFFB26A00);
-
   @override
   void dispose() {
     _noteCtrl.dispose();
@@ -61,7 +58,8 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
       widget.qty,
       note: _noteCtrl.text.trim(),
     );
-    if (ok && mounted) Navigator.of(context).pop(); // บันทึกสำเร็จ → กลับหน้ารายการ
+    if (ok && mounted)
+      Navigator.of(context).pop(); // บันทึกสำเร็จ → กลับหน้ารายการ
   }
 
   Widget _chip(String text, Color bg, Color fg) => Container(
@@ -85,13 +83,14 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
 
   String _title(StockItem it) {
     final t = '${it.brandName} ${it.modelName}'.trim();
-    return t.isEmpty ? (it.itemTypeName.isEmpty ? it.itemId : it.itemTypeName) : t;
+    return t.isEmpty
+        ? (it.itemTypeName.isEmpty ? it.itemId : it.itemTypeName)
+        : t;
   }
 
   // สินค้าที่นับจำนวน
   Widget _qtyCard(QtyEntry e) {
     final it = e.item;
-    final diff = e.qty != it.qty;
     return _card(Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -101,21 +100,10 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
         const SizedBox(height: 4),
         Wrap(spacing: 6, runSpacing: 4, children: [
           _chip('นับจำนวน', kPanel, kBlue),
-          if (it.itemTypeName.isNotEmpty)
-            _chip(it.itemTypeName, kPanel, kNavy),
+          if (it.itemTypeName.isNotEmpty) _chip(it.itemTypeName, kPanel, kNavy),
         ]),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            _chip('นับได้ ${e.qty} ชิ้น', kOkBg, kOkFg),
-            _chip('ในระบบ ${it.qty} ชิ้น', diff ? _warnBg : kPanel,
-                diff ? _warnFg : kNavy),
-            if (diff) _chip('จำนวนไม่เท่ากัน', _warnBg, _warnFg),
-          ],
-        ),
+        Wrap(children: [_chip('นับได้ ${e.qty} ชิ้น', kOkBg, kOkFg)]),
       ],
     ));
   }
@@ -206,7 +194,7 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
                   _stat('เลขเครื่อง', '${widget.scan.serialCount}'),
                 ],
               ),
-            ),
+            ), 
             const SizedBox(height: 16),
 
             // แยกตามคลัง
@@ -268,13 +256,11 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
                 fillColor: Colors.white,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide:
-                      BorderSide(color: kBlue.withValues(alpha: 0.25)),
+                  borderSide: BorderSide(color: kBlue.withValues(alpha: 0.25)),
                 ),
                 enabledBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(10),
-                  borderSide:
-                      BorderSide(color: kBlue.withValues(alpha: 0.25)),
+                  borderSide: BorderSide(color: kBlue.withValues(alpha: 0.25)),
                 ),
               ),
             ),

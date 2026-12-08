@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:application_thaweeyont/utility/my_constant.dart';
 import 'package:application_thaweeyont/widgets/custom_appbar.dart';
 import 'package:flutter/material.dart';
@@ -7,6 +9,7 @@ import 'stock_count_common.dart';
 import 'stock_filter_panel.dart';
 import 'stock_history_page.dart';
 import 'stock_item_api.dart';
+import 'stock_part_draft.dart';
 import 'stock_parts_tab.dart';
 import 'stock_save_review_page.dart';
 import 'stock_scan_draft.dart';
@@ -23,32 +26,33 @@ class StockSearchPage extends StatefulWidget {
 class _StockSearchPageState extends State<StockSearchPage> {
   int _tab = 0;
   final _filter = StockFilter();
-  final _partsFilter =
-      StockFilter(); // ตัวกรองของแท็บ "ค้นหาอะไหล่" (แยกจากแท็บแรก)
+  final _partsFilter = StockFilter(); // ตัวกรองของแท็บ "ค้นหาอะไหล่" (แยกจากแท็บแรก)
   final _partsNameCtrl = TextEditingController(); // ชื่ออะไหล่
+  final _partState = PartSearchState(); // ผลค้นหาอะไหล่ (สลับแท็บแล้วยังอยู่)
+  final _partDraft = PartDraft(); // อะไหล่ที่สแกน/นับไว้ (ยังไม่บันทึก)
   final _scroll = ScrollController();
-  final _draft =
-      ScanDraft(); // รายการสแกนที่ยังไม่ได้บันทึก (ทุกสินค้า ทุกคลัง)
-  final _qtyDraft =
-      QtyDraft(); // จำนวนที่นับไว้ของสินค้าไม่มีเลขเครื่อง (ยังไม่บันทึก)
+  final _draft = ScanDraft(); // รายการสแกนที่ยังไม่ได้บันทึก (ทุกสินค้า ทุกคลัง)
+  final _qtyDraft = QtyDraft(); // จำนวนที่นับไว้ของสินค้าไม่มีเลขเครื่อง (ยังไม่บันทึก)
 
   // ผลการค้นหา (แสดงต่อใต้ปุ่มค้นหา)
   List<StockItem> _results = [];
   bool _searched = false;
-  int _filterVersion =
-      0; // เพิ่มทุกครั้งที่ตัวกรองเปลี่ยน → ให้แท็บ 2 ล้างผลเดิม
+  int _filterVersion = 0; // เพิ่มทุกครั้งที่ตัวกรองเปลี่ยน → ให้แท็บ 2 ล้างผลเดิม
 
   @override
   void initState() {
     super.initState();
     _draft.addListener(_onDraftChanged);
     _qtyDraft.addListener(_onDraftChanged);
+    _partDraft.addListener(_onPartDraftChanged);
     _loadUserBranch();
   }
 
   @override
   void dispose() {
     _partsNameCtrl.dispose();
+    _partDraft.removeListener(_onPartDraftChanged);
+    _partDraft.dispose();
     _draft.removeListener(_onDraftChanged);
     _draft.dispose();
     _qtyDraft.removeListener(_onDraftChanged);
@@ -65,6 +69,13 @@ class _StockSearchPageState extends State<StockSearchPage> {
     );
   }
 
+  // ฉบับร่างอะไหล่เปลี่ยน: พิมพ์ body ชั่วคราวให้ตรวจ แล้วรีเฟรชหน้า
+  void _onPartDraftChanged() {
+    debugPrint('[ฉบับร่างอะไหล่] พร้อมส่ง (รูปแบบชั่วคราว รอ API บันทึก):\n'
+        '${const JsonEncoder.withIndent('  ').convert(_partDraft.toBody())}');
+    if (mounted) setState(() {});
+  }
+
   void _onDraftChanged() {
     // พิมพ์ฉบับร่างรวมทั้งสองแท็บ (รูปแบบ body พร้อมส่ง API) ใน Debug Console
     printCombinedDraft(_draft, _qtyDraft);
@@ -76,7 +87,10 @@ class _StockSearchPageState extends State<StockSearchPage> {
     final lines = <String>[
       if (_draft.hasUnsaved)
         'เลขเครื่องที่สแกนไว้ ${_draft.serialCount} รายการ (${_draft.itemCount} สินค้า)',
-      if (_qtyDraft.hasUnsaved) 'จำนวนที่นับไว้ ${_qtyDraft.itemCount} สินค้า',
+      if (_qtyDraft.hasUnsaved)
+        'จำนวนที่นับไว้ ${_qtyDraft.itemCount} สินค้า',
+      if (_partDraft.hasUnsaved)
+        'อะไหล่ที่สแกน/นับไว้ ${_partDraft.itemCount} รายการ',
     ];
     return '${lines.join('\n')}\nที่ยังไม่ได้บันทึก\nต้องการออกจากเมนูโดยไม่บันทึกหรือไม่?';
   }
@@ -291,7 +305,8 @@ class _StockSearchPageState extends State<StockSearchPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('รอบันทึก ${combinedItemCount(_draft, _qtyDraft)} สินค้า',
+                Text(
+                    'รอบันทึก ${combinedItemCount(_draft, _qtyDraft)} สินค้า',
                     style: appText(
                         color: brown, weight: FontWeight.w700, size: 14)),
                 Text(
@@ -382,57 +397,64 @@ class _StockSearchPageState extends State<StockSearchPage> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      canPop: !(_draft.hasUnsaved || _qtyDraft.hasUnsaved),
+      canPop: !(_draft.hasUnsaved ||
+          _qtyDraft.hasUnsaved ||
+          _partDraft.hasUnsaved),
       onPopInvokedWithResult: _onPopInvoked,
       child: Scaffold(
-        appBar: CustomAppbar(
-          title: 'ตรวจนับสต็อคสินค้า',
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.history, color: Colors.white),
-              tooltip: 'ประวัติการตรวจนับ',
-              onPressed: _openHistory,
-            ),
+      appBar: CustomAppbar(
+        title: 'ตรวจนับสต็อคสินค้า',
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.history, color: Colors.white),
+            tooltip: 'ประวัติการตรวจนับ',
+            onPressed: _openHistory,
+          ),
+        ],
+      ),
+      floatingActionButton: BackToTopButton(controller: _scroll),
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: ListView(
+          controller: _scroll,
+          padding: const EdgeInsets.all(16),
+          children: [
+            SegmentTabs(
+                index: _tab, onChanged: (i) => setState(() => _tab = i)),
+            const SizedBox(height: 16),
+            if (_tab == 0) ...[
+              StockFilterPanel(
+                filter: _filter,
+                // เปลี่ยนตัวกรองแล้วล้างผลเดิม กันเข้าใจผิดว่าตรงกับตัวกรองใหม่
+                onChanged: () => setState(() {
+                  _results = [];
+                  _searched = false;
+                  _filterVersion++;
+                }),
+              ),
+              const SizedBox(height: 14),
+              PrimaryButton(
+                label: 'ค้นหา',
+                icon: Icons.search,
+                onPressed: _search,
+              ),
+              if (_draft.hasUnsaved || _qtyDraft.hasUnsaved) ...[
+                const SizedBox(height: 12),
+                _pendingBar(),
+              ],
+              const SizedBox(height: 16),
+              ..._resultSection(),
+            ] else
+              SparePartsTab(
+                filter: _partsFilter,
+                nameCtrl: _partsNameCtrl,
+                state: _partState,
+                draft: _partDraft,
+              ),
           ],
         ),
-        floatingActionButton: BackToTopButton(controller: _scroll),
-        body: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => FocusScope.of(context).unfocus(),
-          child: ListView(
-            controller: _scroll,
-            padding: const EdgeInsets.all(16),
-            children: [
-              SegmentTabs(
-                  index: _tab, onChanged: (i) => setState(() => _tab = i)),
-              const SizedBox(height: 16),
-              if (_tab == 0) ...[
-                StockFilterPanel(
-                  filter: _filter,
-                  // เปลี่ยนตัวกรองแล้วล้างผลเดิม กันเข้าใจผิดว่าตรงกับตัวกรองใหม่
-                  onChanged: () => setState(() {
-                    _results = [];
-                    _searched = false;
-                    _filterVersion++;
-                  }),
-                ),
-                const SizedBox(height: 14),
-                PrimaryButton(
-                  label: 'ค้นหา',
-                  icon: Icons.search,
-                  onPressed: _search,
-                ),
-                if (_draft.hasUnsaved || _qtyDraft.hasUnsaved) ...[
-                  const SizedBox(height: 12),
-                  _pendingBar(),
-                ],
-                const SizedBox(height: 16),
-                ..._resultSection(),
-              ] else
-                SparePartsTab(filter: _partsFilter, nameCtrl: _partsNameCtrl),
-            ],
-          ),
-        ),
+      ),
       ),
     );
   }

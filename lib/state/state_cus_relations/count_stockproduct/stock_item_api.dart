@@ -87,6 +87,116 @@ class StockItemApi {
     });
   }
 
+  // ───────────── ค้นหาของ "อะไหล่" (limit 50) ─────────────
+
+  // setup/itemPartGroupList
+  static Future<List<PickItem>> partGroupList(BuildContext context, String kw) {
+    return _fetch(
+        context,
+        'setup/itemPartGroupList',
+        {
+          'searchName': kw,
+        },
+        limit: 50);
+  }
+
+  // setup/itemPartTypeList  ← itemGroupId
+  static Future<List<PickItem>> partTypeList(
+    BuildContext context,
+    String kw, {
+    required String itemGroupId,
+  }) {
+    return _fetch(
+        context,
+        'setup/itemPartTypeList',
+        {
+          'searchName': kw,
+          'itemGroupId': itemGroupId,
+        },
+        limit: 50);
+  }
+
+  // setup/itemPartBrandList  ← itemGroupId, itemTypeId
+  static Future<List<PickItem>> partBrandList(
+    BuildContext context,
+    String kw, {
+    required String itemGroupId,
+    required String itemTypeId,
+  }) {
+    return _fetch(
+        context,
+        'setup/itemPartBrandList',
+        {
+          'searchName': kw,
+          'itemGroupId': itemGroupId,
+          'itemTypeId': itemTypeId,
+        },
+        limit: 50);
+  }
+
+  // setup/itemPartModelList  ← itemGroupId, itemTypeId, itemBrandId (ไม่มี searchId)
+  static Future<List<PickItem>> partModelList(
+    BuildContext context,
+    String kw, {
+    required String itemGroupId,
+    required String itemTypeId,
+    required String itemBrandId,
+  }) {
+    return _fetch(
+        context,
+        'setup/itemPartModelList',
+        {
+          'searchName': kw,
+          'itemGroupId': itemGroupId,
+          'itemTypeId': itemTypeId,
+          'itemBrandId': itemBrandId,
+        },
+        limit: 50,
+        withSearchId: false);
+  }
+
+  // inventorycount/part/itemList  (POST)  ← ค้นหาอะไหล่ (ปุ่ม "ค้นหา" แท็บตรวจนับอะไหล่)
+  // itemName ← ชื่ออะไหล่ที่พิมพ์ | groupId / itemTypeId / brandId ← id ที่เลือก
+  // modelName ← "ชื่อ" ของรุ่นที่เลือก (ไม่ใช่ id) | ไม่เลือก = ""
+  static Future<List<PartItem>> partItemList(
+    BuildContext context, {
+    String itemName = '',
+    String groupId = '',
+    String itemTypeId = '',
+    String brandId = '',
+    String modelName = '',
+  }) async {
+    final body = <String, dynamic>{
+      'itemName': itemName,
+      'groupId': groupId,
+      'itemTypeId': itemTypeId,
+      'brandId': brandId,
+      'modelName': modelName,
+      'page': 1,
+      'limit': 1000,
+    };
+    debugPrint('partItemList body: ${jsonEncode(body)}');
+
+    final map = await _call(
+      context,
+      (token) => http.post(
+        Uri.parse('${api}inventorycount/part/itemList'),
+        headers: <String, String>{
+          'Content-Type': 'application/json',
+          'Authorization': token,
+        },
+        body: jsonEncode(body),
+      ),
+      logLimit: 4000,
+    );
+    if (map == null || map['status'] == 'fail') return [];
+    final detail = ((map['data'] as Map?)?['detail'] as List?) ?? [];
+    return [
+      for (final e in detail)
+        PartItem.fromJson(Map<String, dynamic>.from(e as Map)),
+    ];
+  }
+
   // inventorycount/itemList  (POST)  ← ค้นหาสินค้าตามตัวกรอง
   static Future<List<StockItem>> itemList(
     BuildContext context, {
@@ -166,7 +276,7 @@ class StockItemApi {
       'styleId': '',
       'sizeId': '',
       'colorId': '',
-      'page': 1, 
+      'page': 1,
       'limit': 100,
     };
     debugPrint('checkHistory body: ${jsonEncode(body)}');
@@ -241,16 +351,19 @@ class StockItemApi {
     Map<String, String> params, {
     bool paging =
         true, // false = ไม่ส่ง searchId/page/limit (สำหรับ branchList)
+    int limit = 100, // จำนวนรายการต่อหน้า
+    bool withSearchId =
+        true, // false = ไม่ส่ง searchId (บาง API ไม่มีพารามิเตอร์นี้)
   }) async {
     final map = await _call(context, (token) {
       final uri = Uri.parse('$api$path').replace(
         queryParameters: paging
             ? {
                 // searchId ส่งว่างไว้ (ค้นหาด้วยชื่ออย่างเดียว) ตามรูปแบบ URL ของ API
-                'searchId': '',
+                if (withSearchId) 'searchId': '',
                 ...params,
                 'page': '1',
-                'limit': '100',
+                'limit': '$limit',
               }
             : (params.isEmpty ? null : params),
       );

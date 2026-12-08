@@ -4,6 +4,51 @@ import 'package:flutter/material.dart';
 import 'stock_count_common.dart';
 import 'stock_item_api.dart';
 
+// ───────────── ชุดฟังก์ชันค้นหา กลุ่ม/ประเภท/ยี่ห้อ/รุ่น ─────────────
+typedef GroupSearchFn = Future<List<PickItem>> Function(
+    BuildContext context, String kw);
+typedef TypeSearchFn = Future<List<PickItem>> Function(
+    BuildContext context, String kw,
+    {required String itemGroupId});
+typedef BrandSearchFn = Future<List<PickItem>> Function(
+    BuildContext context, String kw,
+    {required String itemGroupId, required String itemTypeId});
+typedef ModelSearchFn = Future<List<PickItem>> Function(
+    BuildContext context, String kw,
+    {required String itemGroupId,
+    required String itemTypeId,
+    required String itemBrandId});
+
+/// กำหนดว่าตัวกรองชุดนี้เรียก API ชุดไหน (สินค้า หรือ อะไหล่)
+class FilterSearchers {
+  final GroupSearchFn group;
+  final TypeSearchFn type;
+  final BrandSearchFn brand;
+  final ModelSearchFn model;
+  const FilterSearchers({
+    required this.group,
+    required this.type,
+    required this.brand,
+    required this.model,
+  });
+
+  /// สินค้า: setup/itemGroupList, itemTypeList, itemBrandList, itemModelList
+  static const product = FilterSearchers(
+    group: StockItemApi.groupList,
+    type: StockItemApi.typeList,
+    brand: StockItemApi.brandList,
+    model: StockItemApi.modelList,
+  );
+
+  /// อะไหล่: setup/itemPartGroupList, itemPartTypeList, itemPartBrandList, itemPartModelList
+  static const part = FilterSearchers(
+    group: StockItemApi.partGroupList,
+    type: StockItemApi.partTypeList,
+    brand: StockItemApi.partBrandList,
+    model: StockItemApi.partModelList,
+  );
+}
+
 /// ค่าตัวกรองที่ใช้ร่วมกันทั้งสองแท็บ (เก็บไว้ที่หน้าแม่)
 class StockFilter {
   // สาขา = สาขาของผู้ใช้ที่ login (id/ชื่อจาก SharedPreferences) เปลี่ยนไม่ได้
@@ -67,6 +112,9 @@ class StockFilterPanel extends StatelessWidget {
   final bool showSearchButtons; // false = ไม่แสดงปุ่มวงกลมแว่นขยายข้างช่อง
   final Widget? footer; // วิดเจ็ตเพิ่มท้ายแผง (เช่น ช่องชื่ออะไหล่)
 
+  /// ชุด API ค้นหา กลุ่ม/ประเภท/ยี่ห้อ/รุ่น (ค่าเริ่มต้น = สินค้า)
+  final FilterSearchers searchers;
+
   const StockFilterPanel({
     super.key,
     required this.filter,
@@ -74,6 +122,7 @@ class StockFilterPanel extends StatelessWidget {
     this.showWarehouse = true,
     this.showSearchButtons = true,
     this.footer,
+    this.searchers = FilterSearchers.product,
   });
 
   // สาขา: ดึงจากผู้ใช้ที่ login — แสดงอย่างเดียว เลือกเปลี่ยนไม่ได้ (ช่องถูกปิด)
@@ -159,6 +208,7 @@ class StockFilterPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // สาขา/คลัง/กลุ่ม/ประเภท/ยี่ห้อ/รุ่น ต่อ API จริงแล้ว (stock_item_api.dart)
+    // กลุ่ม/ประเภท/ยี่ห้อ/รุ่น เรียกผ่าน searchers (สินค้า หรือ อะไหล่)
     return Panel(
       child: Column(
         children: [
@@ -170,20 +220,20 @@ class StockFilterPanel extends StatelessWidget {
                     branchId: filter.branchId ?? ''),
                 blockedMessage: filter.warehouseBlock),
           _pickRow(context, 'กลุ่ม', 'รหัส', 'ชื่อกลุ่มสินค้า', filter.group,
-              (v) => filter.setGroup(v), (kw) => StockItemApi.groupList(context, kw)),
+              (v) => filter.setGroup(v), (kw) => searchers.group(context, kw)),
           _pickRow(context, 'ประเภท', 'รหัส', 'ชื่อประเภทสินค้า',
               filter.category, (v) => filter.setCategory(v),
-              (kw) => StockItemApi.typeList(context, kw,
+              (kw) => searchers.type(context, kw,
                   itemGroupId: filter.itemGroupId ?? ''),
               blockedMessage: filter.categoryBlock),
           _pickRow(context, 'ยี่ห้อ', 'รหัส', 'ชื่อยี่ห้อ', filter.brand,
-              (v) => filter.setBrand(v), (kw) => StockItemApi.brandList(context, kw,
+              (v) => filter.setBrand(v), (kw) => searchers.brand(context, kw,
                   itemGroupId: filter.itemGroupId ?? '',
                   itemTypeId: filter.itemTypeId ?? ''),
               blockedMessage: filter.brandBlock),
           _pickRow(context, 'รุ่น', 'รหัส', 'ชื่อรุ่น', filter.model,
               (v) => filter.model = v,
-              (kw) => StockItemApi.modelList(context, kw,
+              (kw) => searchers.model(context, kw,
                   itemGroupId: filter.itemGroupId ?? '',
                   itemTypeId: filter.itemTypeId ?? '',
                   itemBrandId: filter.itemBrandId ?? ''),

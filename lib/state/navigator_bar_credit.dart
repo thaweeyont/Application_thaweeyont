@@ -1183,7 +1183,7 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
     );
   }
 
-  void showAlertDialogExit() async {
+  void showAlertDialogExit00() async {
     showDialog(
       context: context,
       barrierDismissible: false,
@@ -1261,6 +1261,148 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
               ),
             ),
           ],
+        );
+      },
+    );
+  }
+
+  void showAlertDialogExit() {
+    showGeneralDialog(
+      context: context,
+      barrierDismissible: true, // แตะพื้นที่ว่างเพื่อยกเลิกได้
+      barrierLabel: 'ปิด',
+      barrierColor: Colors.black54,
+      transitionDuration: const Duration(milliseconds: 240),
+      pageBuilder: (dialogContext, _, __) {
+        const red = Color(0xFFFF564A);
+        final base = MyContant().h4normalStyle();
+
+        return Center(
+          child: Dialog(
+            backgroundColor: Colors.white,
+            elevation: 0,
+            insetPadding: const EdgeInsets.symmetric(horizontal: 36),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 28, 24, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // ไอคอนวงกลมซ้อน 2 ชั้น
+                  Container(
+                    width: 84,
+                    height: 84,
+                    decoration: BoxDecoration(
+                      color: red.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Center(
+                      child: Container(
+                        width: 58,
+                        height: 58,
+                        decoration: BoxDecoration(
+                          color: red,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: red.withValues(alpha: 0.35),
+                              blurRadius: 12,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: const Icon(Icons.logout_rounded,
+                            color: Colors.white, size: 30),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'ออกจากระบบ',
+                    style: base.copyWith(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      color: MyContant.colorAppbar,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'คุณต้องการออกจากระบบหรือไม่?',
+                    textAlign: TextAlign.center,
+                    style: base.copyWith(
+                      fontSize: 15,
+                      color: Colors.grey.shade700,
+                    ),
+                  ),
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: SizedBox(
+                          height: 46,
+                          child: OutlinedButton(
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(color: Colors.grey.shade400),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: () => Navigator.of(dialogContext).pop(),
+                            child: Text(
+                              'ยกเลิก',
+                              style: base.copyWith(
+                                fontSize: 16,
+                                color: Colors.grey.shade800,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: SizedBox(
+                          height: 46,
+                          child: FilledButton.icon(
+                            style: FilledButton.styleFrom(
+                              backgroundColor: red,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                            ),
+                            onPressed: () {
+                              logoutSystem(); // เหมือนเดิม
+                            },
+                            icon: const Icon(Icons.logout_rounded,
+                                size: 18, color: Colors.white),
+                            label: Text(
+                              'ออกจากระบบ',
+                              style: base.copyWith(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
+      transitionBuilder: (ctx, anim, _, child) {
+        final curved = CurvedAnimation(parent: anim, curve: Curves.easeOutBack);
+        return FadeTransition(
+          opacity: anim,
+          child: ScaleTransition(
+            scale: Tween<double>(begin: 0.85, end: 1.0).animate(curved),
+            child: child,
+          ),
         );
       },
     );

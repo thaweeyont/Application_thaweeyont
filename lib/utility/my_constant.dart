@@ -363,7 +363,7 @@ showProgressDialog11(BuildContext context, title, subtitle) async {
   );
 }
 
-void showProgressDialog(
+void showProgressDialog00(
     BuildContext context, String title, String subtitle) async {
   showDialog(
     context: context,
@@ -427,6 +427,10 @@ void showProgressDialog(
       );
     },
   );
+}
+
+void showProgressDialog(BuildContext context, String title, String subtitle) {
+  showAppAlert(context, title, subtitle, type: AlertType.info);
 }
 
 showProgressDialogNotdata(BuildContext context, title, subtitle) async {

@@ -82,6 +82,36 @@ class PickItem {
   const PickItem(this.id, this.name, [this.data = const {}]);
 }
 
+/// อะไหล่ที่ได้จาก API inventorycount/part/itemList
+class PartItem {
+  final String branchId;
+  final String branchName;
+  final String itemId;
+  final String itemCode;
+  final String itemName;
+
+  /// จำนวนในระบบ — ไม่แสดงให้ผู้ตรวจนับเห็น (ป้องกันการทุจริต) เก็บไว้เผื่อใช้ภายหลัง
+  final int qty;
+
+  const PartItem({
+    required this.branchId,
+    required this.branchName,
+    required this.itemId,
+    required this.itemCode,
+    required this.itemName,
+    required this.qty,
+  });
+
+  factory PartItem.fromJson(Map<String, dynamic> j) => PartItem(
+        branchId: '${j['branchId'] ?? ''}',
+        branchName: '${j['branchName'] ?? ''}',
+        itemId: '${j['itemId'] ?? ''}',
+        itemCode: '${j['itemCode'] ?? ''}',
+        itemName: '${j['itemName'] ?? ''}',
+        qty: int.tryParse('${j['qty']}') ?? 0,
+      );
+}
+
 /// ข้อผิดพลาดจาก API พร้อมข้อความที่จะแสดงให้ผู้ใช้
 class ApiException implements Exception {
   final String message;

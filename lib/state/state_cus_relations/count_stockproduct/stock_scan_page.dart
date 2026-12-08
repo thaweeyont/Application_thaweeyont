@@ -198,7 +198,9 @@ class _StockScanPageState extends State<StockScanPage> {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: counted ? const Color(0xFFF5A623) : kBlue.withValues(alpha: 0.45),
+              color: counted
+                  ? const Color(0xFFF5A623)
+                  : kBlue.withValues(alpha: 0.45),
               width: counted ? 1.5 : 1,
             ),
           ),
@@ -213,7 +215,8 @@ class _StockScanPageState extends State<StockScanPage> {
                       : 'นับจำนวน (สินค้าไม่มีเลขเครื่อง)',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: appText(color: fg, weight: FontWeight.w600, size: 14.5),
+                  style:
+                      appText(color: fg, weight: FontWeight.w600, size: 14.5),
                 ),
               ),
               Icon(
@@ -241,8 +244,6 @@ class _StockScanPageState extends State<StockScanPage> {
 
   Widget _countCard() {
     final it = widget.item;
-    final qty = int.tryParse(_qtyCtrl.text.trim());
-    final diff = qty != null && qty != it.qty;
     final serialN = widget.draft.countOf(it);
 
     return Container(
@@ -257,23 +258,6 @@ class _StockScanPageState extends State<StockScanPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Expanded(
-                  child: Text('จำนวนในระบบ', style: appText(size: 14))),
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Text('${it.qty} ชิ้น',
-                    style: appText(weight: FontWeight.w600, size: 14)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
           Text('จำนวนที่ตรวจจริง',
               style: appText(weight: FontWeight.w600, size: 14)),
           const SizedBox(height: 8),
@@ -291,8 +275,8 @@ class _StockScanPageState extends State<StockScanPage> {
                   style: appText(weight: FontWeight.w600, size: 18),
                   decoration: InputDecoration(
                     hintText: '0',
-                    hintStyle: appText(
-                        color: kNavy.withValues(alpha: 0.3), size: 18),
+                    hintStyle:
+                        appText(color: kNavy.withValues(alpha: 0.3), size: 18),
                     suffixText: 'ชิ้น',
                     suffixStyle: appText(size: 14),
                     filled: true,
@@ -317,18 +301,6 @@ class _StockScanPageState extends State<StockScanPage> {
               _stepBtn(Icons.add, () => _bump(1)),
             ],
           ),
-          if (diff) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              decoration: BoxDecoration(
-                color: _warnBg,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text('จำนวนไม่เท่ากับในระบบ',
-                  style: appText(color: _warnFg, size: 12.5)),
-            ),
-          ],
           if (serialN > 0) ...[
             const SizedBox(height: 10),
             Text(
@@ -342,8 +314,8 @@ class _StockScanPageState extends State<StockScanPage> {
             child: TextButton.icon(
               onPressed: _clearQty,
               icon: const Icon(Icons.delete_outline, size: 18, color: kErrFg),
-              label: Text('ล้างจำนวน',
-                  style: appText(color: kErrFg, size: 13.5)),
+              label:
+                  Text('ล้างจำนวน', style: appText(color: kErrFg, size: 13.5)),
             ),
           ),
         ],
