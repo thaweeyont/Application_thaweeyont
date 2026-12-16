@@ -134,7 +134,16 @@ String formatThaiDate(DateTime d) {
 class SegmentTabs extends StatelessWidget {
   final int index;
   final ValueChanged<int> onChanged;
-  const SegmentTabs({super.key, required this.index, required this.onChanged});
+
+  /// ชื่อแท็บ 2 อัน (ค่าเริ่มต้น = หน้าตรวจนับ)
+  final List<String> labels;
+
+  const SegmentTabs({
+    super.key,
+    required this.index,
+    required this.onChanged,
+    this.labels = const ['ตรวจนับสินค้า', 'ตรวจนับอะไหล่'],
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -168,9 +177,9 @@ class SegmentTabs extends StatelessWidget {
 
     return Row(
       children: [
-        tab(0, 'ตรวจนับสินค้า'),
+        tab(0, labels[0]),
         const SizedBox(width: 8),
-        tab(1, 'ตรวจนับอะไหล่'),
+        tab(1, labels[1]),
       ],
     );
   }

@@ -91,13 +91,9 @@ class StockItemApi {
 
   // setup/itemPartGroupList
   static Future<List<PickItem>> partGroupList(BuildContext context, String kw) {
-    return _fetch(
-        context,
-        'setup/itemPartGroupList',
-        {
-          'searchName': kw,
-        },
-        limit: 50);
+    return _fetch(context, 'setup/itemPartGroupList', {
+      'searchName': kw,
+    }, limit: 50);
   }
 
   // setup/itemPartTypeList  ← itemGroupId
@@ -106,14 +102,10 @@ class StockItemApi {
     String kw, {
     required String itemGroupId,
   }) {
-    return _fetch(
-        context,
-        'setup/itemPartTypeList',
-        {
-          'searchName': kw,
-          'itemGroupId': itemGroupId,
-        },
-        limit: 50);
+    return _fetch(context, 'setup/itemPartTypeList', {
+      'searchName': kw,
+      'itemGroupId': itemGroupId,
+    }, limit: 50);
   }
 
   // setup/itemPartBrandList  ← itemGroupId, itemTypeId
@@ -123,15 +115,11 @@ class StockItemApi {
     required String itemGroupId,
     required String itemTypeId,
   }) {
-    return _fetch(
-        context,
-        'setup/itemPartBrandList',
-        {
-          'searchName': kw,
-          'itemGroupId': itemGroupId,
-          'itemTypeId': itemTypeId,
-        },
-        limit: 50);
+    return _fetch(context, 'setup/itemPartBrandList', {
+      'searchName': kw,
+      'itemGroupId': itemGroupId,
+      'itemTypeId': itemTypeId,
+    }, limit: 50);
   }
 
   // setup/itemPartModelList  ← itemGroupId, itemTypeId, itemBrandId (ไม่มี searchId)
@@ -142,17 +130,35 @@ class StockItemApi {
     required String itemTypeId,
     required String itemBrandId,
   }) {
-    return _fetch(
-        context,
-        'setup/itemPartModelList',
-        {
-          'searchName': kw,
-          'itemGroupId': itemGroupId,
-          'itemTypeId': itemTypeId,
-          'itemBrandId': itemBrandId,
+    return _fetch(context, 'setup/itemPartModelList', {
+      'searchName': kw,
+      'itemGroupId': itemGroupId,
+      'itemTypeId': itemTypeId,
+      'itemBrandId': itemBrandId,
+    }, limit: 50, withSearchId: false);
+  }
+
+  // inventorycount/part/save  (POST)  ← บันทึกการตรวจนับอะไหล่
+  // body: { note, stockArrs: [ { time: "HHmm", items: [ {id, qty} | {bc, qty} ] } ] }
+  // คืน response ทั้งก้อน — ผู้เรียกตรวจ status == "success" และอ่าน message เมื่อไม่สำเร็จ
+  static Future<Map<String, dynamic>> savePartCount(
+    BuildContext context,
+    Map<String, dynamic> body,
+  ) async {
+    final map = await _call(
+      context,
+      (token) => http.post(
+        Uri.parse('${api}inventorycount/part/save'),
+        headers: <String, String>{
+          'Content-Type': 'application/json',
+          'Authorization': token,
         },
-        limit: 50,
-        withSearchId: false);
+        body: jsonEncode(body),
+      ),
+      logLimit: 4000,
+      returnBodyOnError: true, // 400/404 ให้คืน message จาก response ด้วย
+    );
+    return map ?? {'status': 'fail', 'message': 'บันทึกไม่สำเร็จ'};
   }
 
   // inventorycount/part/itemList  (POST)  ← ค้นหาอะไหล่ (ปุ่ม "ค้นหา" แท็บตรวจนับอะไหล่)
@@ -297,6 +303,73 @@ class StockItemApi {
     return map;
   }
 
+  // inventorycount/part/checkHistory  (POST)  ← ประวัติการตรวจนับอะไหล่
+  // startDate / endDate เป็น พ.ศ. yyyyMMdd | groupId / itemTypeId / brandId ← id ที่เลือก
+  // คืน response ทั้งก้อน (Map) เมื่อพบข้อมูล / null เมื่อ "ไม่พบข้อมูล"
+  static Future<Map<String, dynamic>?> partCheckHistory(
+    BuildContext context, {
+    required String startDate,
+    required String endDate,
+    String itemName = '',
+    String groupId = '',
+    String itemTypeId = '',
+    String brandId = '',
+    String modelName = '',
+  }) async {
+    final body = <String, dynamic>{
+      'startDate': startDate,
+      'endDate': endDate,
+      'itemName': itemName,
+      'groupId': groupId,
+      'itemTypeId': itemTypeId,
+      'brandId': brandId,
+      'modelName': modelName,
+      'page': 1,
+      'limit': 100,
+    };
+    debugPrint('partCheckHistory body: ${jsonEncode(body)}');
+
+    final map = await _call(
+      context,
+      (token) => http.post(
+        Uri.parse('${api}inventorycount/part/checkHistory'),
+        headers: <String, String>{
+          'Content-Type': 'application/json',
+          'Authorization': token,
+        },
+        body: jsonEncode(body),
+      ),
+      logLimit: 4000,
+    );
+    if (map == null || map['status'] == 'fail') return null;
+    return map;
+  }
+
+  // inventorycount/part/checkHistoryDetail  (POST)  ← รายละเอียดรอบตรวจนับอะไหล่ (tranId)
+  // คืน response ทั้งก้อน (Map) เมื่อพบข้อมูล / null เมื่อ "ไม่พบข้อมูล"
+  static Future<Map<String, dynamic>?> partCheckHistoryDetail(
+    BuildContext context, {
+    required String tranId,
+  }) async {
+    final body = <String, dynamic>{'tranId': tranId};
+    debugPrint('partCheckHistoryDetail body: ${jsonEncode(body)}');
+
+    final map = await _call(
+      context,
+      (token) => http.post(
+        Uri.parse('${api}inventorycount/part/checkHistoryDetail'),
+        headers: <String, String>{
+          'Content-Type': 'application/json',
+          'Authorization': token,
+        },
+        body: jsonEncode(body),
+      ),
+      logLimit: 4000,
+    );
+    if (map == null || map['status'] == 'fail') return null;
+    return map;
+  }
+
   // inventorycount/checkHistoryDetail  (POST)  ← รายละเอียดของรอบที่เลือก (tranId)
   static Future<Map<String, dynamic>?> checkHistoryDetail(
     BuildContext context, {
@@ -349,11 +422,9 @@ class StockItemApi {
     BuildContext context,
     String path,
     Map<String, String> params, {
-    bool paging =
-        true, // false = ไม่ส่ง searchId/page/limit (สำหรับ branchList)
+    bool paging = true, // false = ไม่ส่ง searchId/page/limit (สำหรับ branchList)
     int limit = 100, // จำนวนรายการต่อหน้า
-    bool withSearchId =
-        true, // false = ไม่ส่ง searchId (บาง API ไม่มีพารามิเตอร์นี้)
+    bool withSearchId = true, // false = ไม่ส่ง searchId (บาง API ไม่มีพารามิเตอร์นี้)
   }) async {
     final map = await _call(context, (token) {
       final uri = Uri.parse('$api$path').replace(
@@ -392,8 +463,7 @@ class StockItemApi {
     BuildContext context,
     Future<http.Response> Function(String token) send, {
     int logLimit = 400, // จำนวนตัวอักษรของ response ที่พิมพ์ใน Debug Console
-    bool returnBodyOnError =
-        false, // true = 400/404 คืน body (มี message) แทน null
+    bool returnBodyOnError = false, // true = 400/404 คืน body (มี message) แทน null
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();

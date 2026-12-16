@@ -127,7 +127,7 @@ class _StockPartPageState extends State<StockPartPage> {
     // เลขเครื่องที่พิมพ์ค้างไว้แต่ยังไม่กดยืนยัน → เพิ่มให้ก่อนบันทึก
     if (_ctrl.text.trim().isNotEmpty && !_addSerial()) return;
     final ok = await savePartDraft(context, widget.draft);
-    // บันทึกสำเร็จ → กลับหน้ารายการ (ตอนนี้ยังไม่ได้เชื่อม API จึงยังไม่กลับ)
+    // บันทึกสำเร็จ (กดตกลงที่กล่อง "สำเร็จ" แล้ว) → กลับหน้ารายการ ไม่ค้างที่หน้านี้
     if (ok && mounted) Navigator.of(context).pop();
   }
 

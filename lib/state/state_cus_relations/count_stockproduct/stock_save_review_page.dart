@@ -174,7 +174,7 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
     final productCount = widget.qty.itemCount + widget.scan.itemCount;
 
     return Scaffold(
-      appBar: const CustomAppbar(title: 'ตรวจสอบก่อนบันทึก'),
+      appBar: const CustomAppbar(title: 'ตรวจสอบก่อนบันทึก (สินค้า)'),
       floatingActionButton: BackToTopButton(controller: _scroll),
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -194,7 +194,7 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
                   _stat('เลขเครื่อง', '${widget.scan.serialCount}'),
                 ],
               ),
-            ), 
+            ),
             const SizedBox(height: 16),
 
             // แยกตามคลัง

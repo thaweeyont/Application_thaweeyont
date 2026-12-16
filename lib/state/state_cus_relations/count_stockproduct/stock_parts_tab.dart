@@ -6,6 +6,7 @@ import 'stock_filter_panel.dart';
 import 'stock_item_api.dart';
 import 'stock_part_draft.dart';
 import 'stock_part_page.dart';
+import 'stock_part_review_page.dart';
 
 /// ผลค้นหาอะไหล่ (เก็บไว้ที่หน้าหลัก สลับแท็บไปมาแล้วยังอยู่)
 class PartSearchState {
@@ -179,8 +180,8 @@ class _SparePartsTabState extends State<SparePartsTab> {
           color: const Color(0xFFFFF1D6),
           borderRadius: BorderRadius.circular(10),
         ),
-        child:
-            Text(text, style: appText(color: const Color(0xFFB26A00), size: 12)),
+        child: Text(text,
+            style: appText(color: const Color(0xFFB26A00), size: 12)),
       );
 
   // การ์ดอะไหล่ — ไม่แสดงจำนวนในระบบ (ป้องกันการทุจริต)
@@ -317,7 +318,7 @@ class _SparePartsTabState extends State<SparePartsTab> {
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10)),
               ),
-              onPressed: () => savePartDraft(context, d),
+              onPressed: () => openPartSaveReview(context, d),
               child: Text('บันทึกทั้งหมด',
                   style: appText(
                       color: Colors.white, weight: FontWeight.w600, size: 14)),

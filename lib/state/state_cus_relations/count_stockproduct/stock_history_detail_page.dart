@@ -10,7 +10,15 @@ import 'stock_item_api.dart';
 /// แยกแสดง 2 กลุ่มไม่รวมกัน: "พบในระบบ" (found) และ "ไม่พบในระบบ" (notfound)
 class StockHistoryDetailPage extends StatefulWidget {
   final HistorySession session;
-  const StockHistoryDetailPage({super.key, required this.session});
+
+  /// true = รายละเอียดของอะไหล่ (เรียก inventorycount/part/checkHistoryDetail)
+  final bool isPart;
+
+  const StockHistoryDetailPage({
+    super.key,
+    required this.session,
+    this.isPart = false,
+  });
 
   @override
   State<StockHistoryDetailPage> createState() => _StockHistoryDetailPageState();
@@ -41,8 +49,11 @@ class _StockHistoryDetailPageState extends State<StockHistoryDetailPage> {
     Map<String, dynamic>? res;
     Object? error;
     try {
-      res = await StockItemApi.checkHistoryDetail(context,
-          tranId: widget.session.tranId);
+      res = widget.isPart
+          ? await StockItemApi.partCheckHistoryDetail(context,
+              tranId: widget.session.tranId)
+          : await StockItemApi.checkHistoryDetail(context,
+              tranId: widget.session.tranId);
     } catch (e) {
       error = e;
     }
@@ -129,8 +140,12 @@ class _StockHistoryDetailPageState extends State<StockHistoryDetailPage> {
         child: child,
       );
 
+  // แสดงเฉพาะค่าที่มี (รายละเอียดอะไหล่อาจไม่มีคลัง)
   Widget _meta(String whName, String time) => Text(
-        'คลัง ${whName.isEmpty ? '-' : whName} · ${formatHm(time)} น.',
+        [
+          if (whName.isNotEmpty) 'คลัง $whName',
+          if (time.isNotEmpty) '${formatHm(time)} น.',
+        ].join(' · '),
         style: appText(size: 12.5, color: Colors.grey.shade600),
       );
 
@@ -240,10 +255,15 @@ class _StockHistoryDetailPageState extends State<StockHistoryDetailPage> {
         children: [
           _groupHeader(icon, color, title, count),
           if (cards.isEmpty)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              child: Text('ไม่มีรายการ',
-                  style: appText(size: 13.5, color: Colors.grey.shade600)),
+            // ไม่มีรายการ → แสดงในการ์ดสีขาว เหมือนการ์ดรายการปกติ
+            _card(
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Center(
+                  child: Text('ไม่มีรายการ',
+                      style: appText(size: 14, color: Colors.grey.shade600)),
+                ),
+              ),
             )
           else
             ...cards,
@@ -258,7 +278,11 @@ class _StockHistoryDetailPageState extends State<StockHistoryDetailPage> {
     final d = _detail;
 
     return Scaffold(
-      appBar: const CustomAppbar(title: 'รายละเอียดการตรวจนับ'),
+      appBar: CustomAppbar(
+        title: widget.isPart
+            ? 'รายละเอียดการตรวจนับอะไหล่'
+            : 'รายละเอียดการตรวจนับสินค้า', 
+      ),
       floatingActionButton: BackToTopButton(controller: _scroll),
       body: ListView(
         controller: _scroll,

@@ -4,6 +4,7 @@ import 'package:application_thaweeyont/utility/my_constant.dart';
 import 'package:flutter/material.dart';
 
 import 'stock_count_common.dart';
+import 'stock_item_api.dart';
 import 'stock_scan_draft.dart'; // DraftSerial
 
 // ═════════════ ฉบับร่างการตรวจนับอะไหล่ (ยังไม่บันทึก) ═════════════
@@ -13,7 +14,8 @@ class PartEntry {
   final PartItem item;
   final List<DraftSerial> serials = []; // เรียงเก่า → ใหม่
   int? qty; // จำนวนที่นับ (null = ยังไม่ได้กรอก)
-  PartEntry(this.item);
+  final DateTime time; // เวลาที่เริ่มตรวจนับรายการนี้ (ใช้จัดกลุ่มตอนบันทึก)
+  PartEntry(this.item) : time = DateTime.now();
 
   bool get isEmpty => serials.isEmpty && qty == null;
 }
@@ -86,29 +88,39 @@ class PartDraft extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// body ชั่วคราว (รูปแบบเดียวกับของสินค้า แต่ยังไม่มี whId) — ปรับตาม API บันทึกอะไหล่
-  /// { note, items: [ {id: itemId, serials: [...]} | {id: itemId, qty: n} ] }
-  /// id = itemId ของอะไหล่ที่ได้จาก inventorycount/part/itemList
+  String _hhmm(DateTime t) =>
+      '${t.hour.toString().padLeft(2, '0')}${t.minute.toString().padLeft(2, '0')}';
+
+  /// body ของ inventorycount/part/save:
+  /// { note, stockArrs: [ { time: "HHmm", items: [ {id, qty} ] } ] }
+  /// - id = itemId ของอะไหล่ (จาก inventorycount/part/itemList)
+  /// - จัดกลุ่มตามเวลาที่เริ่มตรวจนับรายการนั้น (ไม่มี whId)
+  /// - เลขเครื่อง (ถ้ามี) ส่งเป็น {id, serials: [...]} เหมือนของสินค้า
+  ///   TODO: ยืนยันกับ backend ว่า API อะไหล่รับ serials หรือไม่ (ตัวอย่างมีแต่ qty)
   Map<String, dynamic> toBody({String note = ''}) {
+    final byTime = <String, List<Map<String, dynamic>>>{};
+    for (final e in entries) {
+      final list = byTime.putIfAbsent(_hhmm(e.time), () => []);
+      if (e.qty != null) list.add({'id': e.item.itemId, 'qty': e.qty});
+      if (e.serials.isNotEmpty) {
+        list.add({
+          'id': e.item.itemId,
+          'serials': e.serials.map((s) => s.serial).toList(),
+        });
+      }
+    }
+    final times = byTime.keys.toList()..sort();
     return {
       'note': note,
-      'items': [
-        for (final e in entries) ...[
-          if (e.qty != null) {'id': e.item.itemId, 'qty': e.qty},
-          if (e.serials.isNotEmpty)
-            {
-              'id': e.item.itemId,
-              'serials': e.serials.map((s) => s.serial).toList(),
-            },
-        ]
+      'stockArrs': [
+        for (final t in times) {'time': t, 'items': byTime[t]},
       ],
     };
   }
 }
 
-/// กดบันทึกอะไหล่
-/// TODO: ยังไม่ได้เชื่อม API บันทึกอะไหล่ (รอ endpoint และรูปแบบ body)
-/// ตอนนี้พิมพ์ body ที่จะส่งใน Debug Console เท่านั้น
+/// เรียก API บันทึก (inventorycount/part/save) พร้อมหน้าโหลดและแจ้งผล
+/// ใช้หมายเหตุที่กรอกไว้ใน draft.note — สำเร็จ → ล้างฉบับร่าง แล้วคืน true
 Future<bool> savePartDraft(BuildContext context, PartDraft draft) async {
   FocusScope.of(context).unfocus();
   if (!draft.hasUnsaved) {
@@ -116,14 +128,40 @@ Future<bool> savePartDraft(BuildContext context, PartDraft draft) async {
         type: AlertType.info);
     return false;
   }
+
   final body = draft.toBody(note: draft.note.trim());
-  debugPrint('[บันทึกอะไหล่] body (รูปแบบชั่วคราว รอ API บันทึก):\n'
+  debugPrint('[บันทึกอะไหล่] ส่ง inventorycount/part/save body:\n'
       '${const JsonEncoder.withIndent('  ').convert(body)}');
-  showAppAlert(
-    context,
-    'แจ้งเตือน',
-    'ยังไม่ได้เชื่อม API บันทึกอะไหล่\n(พิมพ์ข้อมูลที่จะส่งไว้ใน Debug Console แล้ว)',
-    type: AlertType.info,
-  );
-  return false;
+
+  showProgressLoading(context);
+  Map<String, dynamic>? res;
+  Object? error;
+  try {
+    res = await StockItemApi.savePartCount(context, body);
+  } catch (e) {
+    error = e;
+  }
+
+  if (error is SessionExpiredException) return false; // ไปหน้า Login แล้ว
+  if (!context.mounted) return false;
+  Navigator.pop(context); // ปิด loading
+
+  if (error != null) {
+    final msg = error is ApiException ? error.message : 'กรุณาแจ้งผู้ดูแลระบบ';
+    showAppAlert(context, 'แจ้งเตือน', msg, type: AlertType.error);
+    return false;
+  }
+  if (res?['status'] != 'success') {
+    showAppAlert(context, 'บันทึกไม่สำเร็จ',
+        '${res?['message'] ?? 'กรุณาแจ้งผู้ดูแลระบบ'}',
+        type: AlertType.error);
+    return false;
+  }
+
+  draft.note =
+      ''; // ล้างหมายเหตุก่อน เพื่อให้หน้าจอที่ฟังอยู่ล้างช่องหมายเหตุตามตอน clear()
+  draft.clear();
+  await showAppAlert(context, 'สำเร็จ', 'บันทึกข้อมูลเรียบร้อย',
+      type: AlertType.success);
+  return true;
 }

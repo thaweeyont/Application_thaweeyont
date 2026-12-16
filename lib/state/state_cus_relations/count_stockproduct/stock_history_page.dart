@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'stock_count_common.dart';
 import 'stock_history_detail_page.dart';
 import 'stock_history_models.dart';
+import 'stock_part_history_tab.dart';
 import 'stock_item_api.dart';
 
 /// หน้า "ประวัติการตรวจนับ": ตัวกรอง (ช่วงวันที่ / คลัง / ประเภท) + รายการรอบที่ตรวจนับ
@@ -18,6 +19,7 @@ class StockHistoryPage extends StatefulWidget {
 
 class _StockHistoryPageState extends State<StockHistoryPage> {
   final _scroll = ScrollController();
+  int _tab = 0; // 0 = สินค้า, 1 = อะไหล่
 
   late DateTimeRange _range;
   PickItem? _warehouse; // null = ทั้งหมด
@@ -227,8 +229,7 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(
-            height: 46,
-            child: Center(child: Icon(icon, color: kBlue, size: 22))),
+            height: 46, child: Center(child: Icon(icon, color: kBlue, size: 22))),
         const SizedBox(width: 8),
         SizedBox(
           width: 84,
@@ -353,8 +354,8 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
                         children: [
                           TextSpan(
                             text: '  (รอบที่ ${s.round})',
-                            style:
-                                appText(color: Colors.grey.shade700, size: 13),
+                            style: appText(
+                                color: Colors.grey.shade700, size: 13),
                           ),
                         ],
                       )),
@@ -364,34 +365,33 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
                 ),
                 Padding(
                   padding: const EdgeInsets.only(left: 30, top: 6),
-                  child: Text('ผู้ตรวจ : ${s.inspector}',
-                      style: appText(size: 14)),
+                  child:
+                      Text('ผู้ตรวจ : ${s.inspector}', style: appText(size: 14)),
                 ),
                 const SizedBox(height: 10),
                 Row(
                   children: [
                     if (s.type != null)
                       Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 12, vertical: 5),
-                        decoration: BoxDecoration(
-                          color: isSerial ? Colors.white : kPanel,
-                          borderRadius: BorderRadius.circular(16),
-                          border: Border.all(
-                              color: kBlue.withValues(
-                                  alpha: isSerial ? 0.7 : 0.2)),
-                        ),
-                        child: Text(s.type!.shortLabel,
-                            style: appText(
-                                color: isSerial ? kBlue : kNavy, size: 12.5)),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 5),
+                      decoration: BoxDecoration(
+                        color: isSerial ? Colors.white : kPanel,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                            color: kBlue.withValues(alpha: isSerial ? 0.7 : 0.2)),
                       ),
+                      child: Text(s.type!.shortLabel,
+                          style: appText(
+                              color: isSerial ? kBlue : kNavy, size: 12.5)),
+                    ),
                     Expanded(
                       child: Align(
                         alignment: s.type == null
                             ? Alignment.centerLeft
                             : Alignment.center,
-                        child:
-                            Text('${s.count} รายการ', style: appText(size: 13)),
+                        child: Text('${s.count} รายการ',
+                            style: appText(size: 13)),
                       ),
                     ),
                     SizedBox(
@@ -486,12 +486,26 @@ class _StockHistoryPageState extends State<StockHistoryPage> {
           controller: _scroll,
           padding: const EdgeInsets.all(16),
           children: [
-            _filterPanel(),
-            const SizedBox(height: 12),
-            PrimaryButton(
-                label: 'ค้นหา', icon: Icons.search, onPressed: _search),
+            // แท็บบน: ประวัติของสินค้า / อะไหล่ (ตัวกรองและผลค้นหาของสินค้าไม่หายเมื่อสลับแท็บ)
+            SegmentTabs(
+              index: _tab,
+              onChanged: (i) => setState(() => _tab = i),
+              labels: const ['สินค้า', 'อะไหล่'],
+            ),
             const SizedBox(height: 16),
-            ..._resultSection(),
+            if (_tab == 0) ...[
+              _filterPanel(),
+              const SizedBox(height: 12),
+              PrimaryButton(
+                  label: 'ค้นหา', icon: Icons.search, onPressed: _search),
+              const SizedBox(height: 16),
+              ..._resultSection(),
+            ],
+            // แท็บอะไหล่ (Offstage: ซ่อนไว้แต่ยังเก็บตัวกรองและผลค้นหา)
+            Offstage(
+              offstage: _tab != 1,
+              child: const StockPartHistoryTab(),
+            ),
           ],
         ),
       ),
