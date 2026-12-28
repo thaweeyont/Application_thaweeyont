@@ -108,6 +108,11 @@ class ScanDraft extends ChangeNotifier {
   int get serialCount =>
       _entries.values.fold(0, (sum, e) => sum + e.serials.length);
 
+  /// ยกเลิกรายการของสินค้านี้ทั้งหมด (เลขเครื่องทุกตัวที่สแกนไว้)
+  void removeItem(StockItem it) {
+    if (_entries.remove(_key(it)) != null) notifyListeners();
+  }
+
   bool _exists(String serial) =>
       _entries.values.any((e) => e.serials.any((s) => s.serial == serial));
 
@@ -348,6 +353,14 @@ Future<bool?> showAppConfirm(
       ),
     ),
   );
+}
+
+/// ยกเลิกรายการที่รอบันทึกทั้งหมดของสินค้า (เลขเครื่อง + จำนวน + หมายเหตุ)
+void clearCountDrafts(ScanDraft scan, QtyDraft qty) {
+  scan.note =
+      ''; // ล้างหมายเหตุก่อน เพื่อให้หน้าจอที่ฟังอยู่ล้างช่องหมายเหตุตามตอน clear()
+  scan.clear();
+  qty.clear();
 }
 
 // ═════════════ บันทึก (หน้าตรวจสอบและหน้าสินค้าเรียกใช้ร่วมกัน) ═════════════

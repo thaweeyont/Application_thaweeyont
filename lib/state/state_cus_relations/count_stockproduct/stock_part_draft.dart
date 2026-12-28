@@ -83,6 +83,11 @@ class PartDraft extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// ยกเลิกรายการของอะไหล่นี้ทั้งหมด (เลขเครื่องและจำนวน)
+  void removeItem(PartItem it) {
+    if (_entries.remove(it.itemId) != null) notifyListeners();
+  }
+
   void clear() {
     _entries.clear();
     notifyListeners();

@@ -7,6 +7,7 @@ import 'stock_item_api.dart';
 import 'stock_part_draft.dart';
 import 'stock_part_page.dart';
 import 'stock_part_review_page.dart';
+import 'stock_scan_draft.dart';
 
 /// ผลค้นหาอะไหล่ (เก็บไว้ที่หน้าหลัก สลับแท็บไปมาแล้วยังอยู่)
 class PartSearchState {
@@ -283,6 +284,24 @@ class _SparePartsTabState extends State<SparePartsTab> {
   }
 
   // แถบสรุป "รอบันทึก" (ใต้ปุ่มค้นหา เมื่อมีรายการค้าง)
+  // ยกเลิกรายการอะไหล่ที่รอบันทึกทั้งหมด — ถามยืนยันก่อน
+  Future<void> _cancelAll() async {
+    final d = widget.draft;
+    final ok = await showAppConfirm(
+      context,
+      'ยกเลิกรายการทั้งหมด',
+      'ต้องการยกเลิกรายการที่รอบันทึกทั้งหมด ${d.itemCount} อะไหล่ หรือไม่?\n'
+          'เลขเครื่องและจำนวนที่สแกน/นับไว้จะถูกลบ',
+      confirmText: 'ยกเลิกรายการ',
+      cancelText: 'ย้อนกลับ',
+      confirmColor: kErrFg,
+    );
+    if (ok == true) {
+      d.note = '';
+      d.clear();
+    }
+  }
+
   Widget _pendingBar() {
     const brown = Color(0xFF7A4A00);
     final d = widget.draft;
@@ -309,6 +328,12 @@ class _SparePartsTabState extends State<SparePartsTab> {
                 ),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: 'ยกเลิกรายการทั้งหมด',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.delete_outline, color: kErrFg),
+            onPressed: _cancelAll,
           ),
           SizedBox(
             height: 40,

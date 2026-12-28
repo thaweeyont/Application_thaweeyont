@@ -295,6 +295,21 @@ class _StockSearchPageState extends State<StockSearchPage> {
     );
   }
 
+  // ยกเลิกรายการที่รอบันทึกทั้งหมด (เลขเครื่อง + จำนวน + หมายเหตุ) — ถามยืนยันก่อน
+  Future<void> _cancelAll() async {
+    final ok = await showAppConfirm(
+      context,
+      'ยกเลิกรายการทั้งหมด',
+      'ต้องการยกเลิกรายการที่รอบันทึกทั้งหมด '
+          '${combinedItemCount(_draft, _qtyDraft)} สินค้า หรือไม่?\n'
+          'เลขเครื่องและจำนวนที่สแกน/นับไว้จะถูกลบ',
+      confirmText: 'ยกเลิกรายการ',
+      cancelText: 'ย้อนกลับ',
+      confirmColor: kErrFg,
+    );
+    if (ok == true) clearCountDrafts(_draft, _qtyDraft);
+  }
+
   Widget _pendingBar() {
     const brown = Color(0xFF7A4A00);
     return Panel(
@@ -321,6 +336,12 @@ class _StockSearchPageState extends State<StockSearchPage> {
                     style: appText(color: brown, size: 12.5)),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: 'ยกเลิกรายการทั้งหมด',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.delete_outline, color: kErrFg),
+            onPressed: _cancelAll,
           ),
           SizedBox(
             height: 40,
@@ -403,16 +424,16 @@ class _StockSearchPageState extends State<StockSearchPage> {
           !(_draft.hasUnsaved || _qtyDraft.hasUnsaved || _partDraft.hasUnsaved),
       onPopInvokedWithResult: _onPopInvoked,
       child: Scaffold(
-        appBar: CustomAppbar(
-          title: 'ตรวจนับสต็อคสินค้า',
-          actions: [
-            IconButton(
-              icon: const Icon(Icons.history, color: Colors.white),
-              tooltip: 'ประวัติการตรวจนับ',
-              onPressed: _openHistory,
-            ),
-          ],
-        ),
+        // appBar: CustomAppbar(
+        //   title: 'ตรวจนับสต็อคสินค้า',
+        //   actions: [
+        //     IconButton(
+        //       icon: const Icon(Icons.history, color: Colors.white),
+        //       tooltip: 'ประวัติการตรวจนับ',
+        //       onPressed: _openHistory,
+        //     ),
+        //   ],
+        // ),
         floatingActionButton: BackToTopButton(controller: _scroll),
         body: GestureDetector(
           behavior: HitTestBehavior.opaque,

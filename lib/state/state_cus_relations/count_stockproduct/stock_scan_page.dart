@@ -77,6 +77,7 @@ class _StockScanPageState extends State<StockScanPage> {
   // ───────────── เลขเครื่อง ─────────────
   // เปิดกล้องสแกน แล้วนำค่าที่อ่านได้ไปใส่ในช่องเลขเครื่อง
   Future<void> _scan() async {
+    if (_blockSerialIfCounted()) return;
     FocusScope.of(context).unfocus();
     final code = await Navigator.of(context).push<String>(
       MaterialPageRoute(builder: (_) => const StockScannerPage()),
@@ -97,6 +98,7 @@ class _StockScanPageState extends State<StockScanPage> {
   bool _addSerial() {
     final serial = _ctrl.text.trim();
     if (serial.isEmpty) return true;
+    if (_blockSerialIfCounted()) return false;
 
     final ok = widget.draft.add(widget.item, serial);
     if (!ok) {
@@ -104,6 +106,33 @@ class _StockScanPageState extends State<StockScanPage> {
       return false;
     }
     _ctrl.clear();
+    return true;
+  }
+
+  // ───────────── ใช้ได้อย่างใดอย่างหนึ่ง: เลขเครื่อง หรือ จำนวน ─────────────
+  // นับจำนวนไว้แล้ว → ไม่ให้สแกนเลขเครื่อง (คืน true ถ้าถูกบล็อก)
+  bool _blockSerialIfCounted() {
+    final q = widget.qtyDraft.entryOf(widget.item)?.qty;
+    if (q == null) return false;
+    showAppAlert(
+      context,
+      'แจ้งเตือน',
+      'สินค้านี้นับจำนวนไว้แล้ว ($q ชิ้น)\n'
+          'ใช้ได้เพียงอย่างใดอย่างหนึ่ง หากต้องการสแกนเลขเครื่อง ให้กด "ล้างจำนวน" ก่อน',
+    );
+    return true;
+  }
+
+  // มีเลขเครื่องที่สแกนไว้แล้ว → ไม่ให้นับจำนวน (คืน true ถ้าถูกบล็อก)
+  bool _blockCountIfScanned() {
+    final n = widget.draft.countOf(widget.item);
+    if (n == 0) return false;
+    showAppAlert(
+      context,
+      'แจ้งเตือน',
+      'สินค้านี้มีเลขเครื่องที่สแกนไว้แล้ว ($n รายการ)\n'
+          'ใช้ได้เพียงอย่างใดอย่างหนึ่ง หากต้องการนับจำนวน ให้ลบเลขเครื่องที่สแกนไว้ก่อน',
+    );
     return true;
   }
 
@@ -142,6 +171,24 @@ class _StockScanPageState extends State<StockScanPage> {
     final ok = await saveCountDraft(context, widget.draft, widget.qtyDraft);
     // บันทึกสำเร็จ (กดตกลงที่กล่อง "สำเร็จ" แล้ว) → กลับหน้ารายการ ไม่ค้างที่หน้านี้
     if (ok && mounted) Navigator.of(context).pop();
+  }
+
+  // ยกเลิกรายการของสินค้านี้ (เลขเครื่องทุกตัว + จำนวน) — ถามยืนยันก่อน
+  Future<void> _cancelItem() async {
+    FocusScope.of(context).unfocus();
+    final ok = await showAppConfirm(
+      context,
+      'ยกเลิกรายการนี้',
+      'ต้องการยกเลิกเลขเครื่องและจำนวนที่สแกน/นับไว้ของสินค้านี้หรือไม่?',
+      confirmText: 'ยกเลิกรายการ',
+      cancelText: 'ย้อนกลับ',
+      confirmColor: kErrFg,
+    );
+    if (ok != true || !mounted) return;
+    widget.draft.removeItem(widget.item);
+    widget.qtyDraft.remove(widget.item);
+    _qtyCtrl.clear();
+    setState(() => _showCount = false);
   }
 
   String _v(String s) => s.isEmpty ? '-' : s;
@@ -191,7 +238,10 @@ class _StockScanPageState extends State<StockScanPage> {
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         borderRadius: BorderRadius.circular(12),
-        onTap: () => setState(() => _showCount = !_showCount),
+        onTap: () {
+          if (!_showCount && _blockCountIfScanned()) return;
+          setState(() => _showCount = !_showCount);
+        },
         child: Container(
           height: 48,
           padding: const EdgeInsets.symmetric(horizontal: 14),
@@ -211,7 +261,7 @@ class _StockScanPageState extends State<StockScanPage> {
               Expanded(
                 child: Text(
                   counted
-                      ? 'นับจำนวนแล้ว ${e!.qty} ชิ้น · รอบันทึก'
+                      ? 'นับจำนวนแล้ว ${e.qty} ชิ้น · รอบันทึก'
                       : 'นับจำนวน (สินค้าไม่มีเลขเครื่อง)',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -243,9 +293,6 @@ class _StockScanPageState extends State<StockScanPage> {
       );
 
   Widget _countCard() {
-    final it = widget.item;
-    final serialN = widget.draft.countOf(it);
-
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(top: 10),
@@ -301,14 +348,6 @@ class _StockScanPageState extends State<StockScanPage> {
               _stepBtn(Icons.add, () => _bump(1)),
             ],
           ),
-          if (serialN > 0) ...[
-            const SizedBox(height: 10),
-            Text(
-              'สินค้านี้มีเลขเครื่องที่สแกนไว้แล้ว $serialN รายการ '
-              '— โดยปกติใช้เลขเครื่องหรือจำนวนอย่างใดอย่างหนึ่ง',
-              style: appText(size: 12.5, color: _warnFg),
-            ),
-          ],
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
@@ -370,7 +409,7 @@ class _StockScanPageState extends State<StockScanPage> {
             // เลขเครื่อง
             SerialField(
               controller: _ctrl,
-              hint: 'สแกนเลขเครื่อง หรือกรอกเอง',
+              hint: 'สแกนเลขเครื่อง',
               onScanTap: _scan,
               onSubmit: () => _addSerial(),
             ),
@@ -460,6 +499,25 @@ class _StockScanPageState extends State<StockScanPage> {
               icon: Icons.save_outlined,
               onPressed: _save,
             ),
+            if (scanned.isNotEmpty || widget.qtyDraft.entryOf(it) != null) ...[
+              const SizedBox(height: 10),
+              SizedBox(
+                height: 46,
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: kErrFg,
+                    side: const BorderSide(color: kErrFg),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text('ยกเลิกรายการนี้',
+                      style: appText(color: kErrFg, size: 15)),
+                  onPressed: _cancelItem,
+                ),
+              ),
+            ],
           ],
         ),
       ),

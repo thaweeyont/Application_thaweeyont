@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'stock_count_common.dart';
 import 'stock_part_draft.dart';
+import 'stock_scan_draft.dart';
 
 /// เปิดหน้า "ตรวจสอบก่อนบันทึก" ของอะไหล่ (ใช้เมื่อกด "บันทึกทั้งหมด" จากหน้ารายการ)
 Future<void> openPartSaveReview(BuildContext context, PartDraft draft) async {
@@ -45,6 +46,42 @@ class _StockPartReviewPageState extends State<StockPartReviewPage> {
       Navigator.of(context).pop(); // บันทึกสำเร็จ → กลับหน้ารายการ
   }
 
+  Future<bool> _confirmCancel(String title, String message) async {
+    final ok = await showAppConfirm(
+      context,
+      title,
+      message,
+      confirmText: 'ยกเลิกรายการ',
+      cancelText: 'ย้อนกลับ',
+      confirmColor: kErrFg,
+    );
+    return ok == true && mounted;
+  }
+
+  // ยกเลิกรายการของอะไหล่นี้ (ถ้าไม่เหลือรายการ กลับหน้ารายการ)
+  Future<void> _removeItem(PartEntry e) async {
+    if (!await _confirmCancel('ยกเลิกรายการนี้',
+        'ต้องการยกเลิกเลขเครื่องและจำนวนที่สแกน/นับไว้ของอะไหล่นี้หรือไม่?')) {
+      return;
+    }
+    widget.draft.removeItem(e.item);
+    if (!widget.draft.hasUnsaved) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() {});
+    }
+  }
+
+  Future<void> _cancelAll() async {
+    if (!await _confirmCancel('ยกเลิกรายการทั้งหมด',
+        'ต้องการยกเลิกรายการที่รอบันทึกทั้งหมดหรือไม่?\nเลขเครื่องและจำนวนที่สแกน/นับไว้จะถูกลบ')) {
+      return;
+    }
+    widget.draft.note = '';
+    widget.draft.clear();
+    if (mounted) Navigator.of(context).pop();
+  }
+
   Widget _chip(String text, Color bg, Color fg) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
         decoration:
@@ -78,9 +115,23 @@ class _StockPartReviewPageState extends State<StockPartReviewPage> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(it.itemName.isEmpty ? it.itemId : it.itemName,
-              style: appText(
-                  weight: FontWeight.w700, size: 14.5, color: Colors.black)),
+          Row(
+            children: [
+              Expanded(
+                child: Text(it.itemName.isEmpty ? it.itemId : it.itemName,
+                    style: appText(
+                        weight: FontWeight.w700,
+                        size: 14.5,
+                        color: Colors.black)),
+              ),
+              IconButton(
+                tooltip: 'ยกเลิกรายการนี้',
+                visualDensity: VisualDensity.compact,
+                icon: const Icon(Icons.delete_outline, color: kErrFg, size: 22),
+                onPressed: () => _removeItem(e),
+              ),
+            ],
+          ),
           const SizedBox(height: 4),
           Wrap(spacing: 6, runSpacing: 4, children: [
             _chip('รหัส ${it.itemCode.isEmpty ? '-' : it.itemCode}', kPanel,
@@ -199,6 +250,23 @@ class _StockPartReviewPageState extends State<StockPartReviewPage> {
               label: 'ยืนยันบันทึก',
               icon: Icons.check_circle_outline,
               onPressed: _confirm,
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 46,
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: kErrFg,
+                  side: const BorderSide(color: kErrFg),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.delete_outline),
+                label: Text('ยกเลิกรายการทั้งหมด',
+                    style: appText(color: kErrFg, size: 15)),
+                onPressed: _cancelAll,
+              ),
             ),
           ],
         ),

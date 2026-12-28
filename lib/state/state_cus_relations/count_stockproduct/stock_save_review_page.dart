@@ -81,6 +81,70 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
         child: child,
       );
 
+  // หัวการ์ด: ชื่อสินค้า + ปุ่มลบรายการนี้
+  Widget _titleRow(StockItem it, VoidCallback onDelete) => Row(
+        children: [
+          Expanded(
+            child: Text(_title(it),
+                style: appText(
+                    weight: FontWeight.w700, size: 14.5, color: Colors.black)),
+          ),
+          IconButton(
+            tooltip: 'ยกเลิกรายการนี้',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.delete_outline, color: kErrFg, size: 22),
+            onPressed: onDelete,
+          ),
+        ],
+      );
+
+  // หลังลบรายการ: ถ้าไม่เหลืออะไรให้บันทึกแล้ว กลับหน้ารายการ
+  void _afterRemove() {
+    if (!(widget.scan.hasUnsaved || widget.qty.hasUnsaved)) {
+      Navigator.of(context).pop();
+    } else {
+      setState(() {});
+    }
+  }
+
+  Future<bool> _confirmCancel(String title, String message) async {
+    final ok = await showAppConfirm(
+      context,
+      title,
+      message,
+      confirmText: 'ยกเลิกรายการ',
+      cancelText: 'ย้อนกลับ',
+      confirmColor: kErrFg,
+    );
+    return ok == true && mounted;
+  }
+
+  Future<void> _removeQty(QtyEntry e) async {
+    if (!await _confirmCancel(
+        'ยกเลิกรายการนี้', 'ต้องการยกเลิกจำนวนที่นับไว้ของสินค้านี้หรือไม่?'))
+      return;
+    widget.qty.remove(e.item);
+    _afterRemove();
+  }
+
+  Future<void> _removeScan(DraftEntry e) async {
+    if (!await _confirmCancel('ยกเลิกรายการนี้',
+        'ต้องการยกเลิกเลขเครื่องที่สแกนไว้ ${e.serials.length} รายการ ของสินค้านี้หรือไม่?')) {
+      return;
+    }
+    widget.scan.removeItem(e.item);
+    _afterRemove();
+  }
+
+  Future<void> _cancelAll() async {
+    if (!await _confirmCancel('ยกเลิกรายการทั้งหมด',
+        'ต้องการยกเลิกรายการที่รอบันทึกทั้งหมดหรือไม่?\nเลขเครื่องและจำนวนที่สแกน/นับไว้จะถูกลบ')) {
+      return;
+    }
+    clearCountDrafts(widget.scan, widget.qty);
+    if (mounted) Navigator.of(context).pop();
+  }
+
   String _title(StockItem it) {
     final t = '${it.brandName} ${it.modelName}'.trim();
     return t.isEmpty
@@ -94,9 +158,7 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
     return _card(Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(_title(it),
-            style: appText(
-                weight: FontWeight.w700, size: 14.5, color: Colors.black)),
+        _titleRow(it, () => _removeQty(e)),
         const SizedBox(height: 4),
         Wrap(spacing: 6, runSpacing: 4, children: [
           _chip('นับจำนวน', kPanel, kBlue),
@@ -114,9 +176,7 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
     return _card(Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(_title(it),
-            style: appText(
-                weight: FontWeight.w700, size: 14.5, color: Colors.black)),
+        _titleRow(it, () => _removeScan(e)),
         const SizedBox(height: 4),
         Wrap(spacing: 6, runSpacing: 4, children: [
           _chip('สแกนเลขเครื่อง', Colors.white, kBlue),
@@ -174,7 +234,7 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
     final productCount = widget.qty.itemCount + widget.scan.itemCount;
 
     return Scaffold(
-      appBar: const CustomAppbar(title: 'ตรวจสอบก่อนบันทึก (สินค้า)'),
+      appBar: const CustomAppbar(title: 'ตรวจสอบก่อนบันทึก'),
       floatingActionButton: BackToTopButton(controller: _scroll),
       body: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -269,6 +329,23 @@ class _StockSaveReviewPageState extends State<StockSaveReviewPage> {
               label: 'ยืนยันบันทึก',
               icon: Icons.check_circle_outline,
               onPressed: _confirm,
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 46,
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: kErrFg,
+                  side: const BorderSide(color: kErrFg),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                icon: const Icon(Icons.delete_outline),
+                label: Text('ยกเลิกรายการทั้งหมด',
+                    style: appText(color: kErrFg, size: 15)),
+                onPressed: _cancelAll,
+              ),
             ),
           ],
         ),

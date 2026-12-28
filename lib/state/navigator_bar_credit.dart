@@ -20,6 +20,7 @@ import 'package:http/http.dart' as http;
 import 'authen.dart';
 import 'state_cus_relations/check_purchase_info/page_checkpurchase_info.dart';
 import 'state_cus_relations/count_stockproduct/stock_count_page.dart';
+import 'state_cus_relations/count_stockproduct/stock_history_page.dart';
 import 'state_order/skusale/searchskusales.dart';
 import 'state_sale/credit_approval/testUI.dart';
 
@@ -194,6 +195,13 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
           status = false;
         });
         break;
+      case "12":
+        setState(() {
+          _selectedIndex = 12;
+          titleHead = "ตรวจนับสต็อคสินค้า/อะไหล่";
+          status = false;
+        });
+        break;
       default:
         {
           setState(() {
@@ -221,7 +229,8 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
     const SearchPaymentReport(),
     const BranchSales(),
     const FixedTablePage(),
-    const SearchSKUSale()
+    const SearchSKUSale(),
+    const StockSearchPage()
   ];
 
   @override
@@ -351,6 +360,9 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
       case '011':
         selectIndex = 11;
         break;
+      case '012':
+        selectIndex = 12;
+        break;
     }
     return selectIndex;
   }
@@ -392,6 +404,9 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
         break;
       case '011':
         title = "รายงาน SKU Sale";
+        break;
+      case '012':
+        title = "ตรวจนับสต็อคสินค้า/อะไหล่";
         break;
     }
     return title;
@@ -517,22 +532,35 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
         },
       ),
       actions: [
-        if (_selectedIndex == 6 && status == false)
+        if (_selectedIndex == 12 && status == false)
           IconButton(
-            icon: const Icon(
-              Icons.qr_code_scanner, // เปลี่ยนไอคอนตามต้องการ
-              color: Colors.white,
-            ),
-            tooltip: 'ตรวจนับสต็อก',
+            icon: const Icon(Icons.history, color: Colors.white),
+            tooltip: 'ประวัติการตรวจนับ',
             onPressed: () {
-              // TODO: ใส่สิ่งที่ต้องการให้ทำ เช่น เปิดหน้าตรวจนับสต็อก
               Navigator.push(
                 context,
-                MaterialPageRoute(builder: (_) => const StockSearchPage()),
+                MaterialPageRoute(builder: (_) => const StockHistoryPage()),
               );
             },
           ),
       ],
+      // actions: [
+      //   if (_selectedIndex == 6 && status == false)
+      //     IconButton(
+      //       icon: const Icon(
+      //         Icons.qr_code_scanner, // เปลี่ยนไอคอนตามต้องการ
+      //         color: Colors.white,
+      //       ),
+      //       tooltip: 'ตรวจนับสต็อก',
+      //       onPressed: () {
+      //         // TODO: ใส่สิ่งที่ต้องการให้ทำ เช่น เปิดหน้าตรวจนับสต็อก
+      //         Navigator.push(
+      //           context,
+      //           MaterialPageRoute(builder: (_) => const StockSearchPage()),
+      //         );
+      //       },
+      //     ),
+      // ],
     );
   }
 
@@ -711,7 +739,7 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
               children: [
                 drawerIcon(size),
                 listMenu(context, size),
-                Backupbutton(context, size),
+                // Backupbutton(context, size),
                 about(context, size),
                 btnLogout(context, size),
                 const SizedBox(height: 10),
@@ -878,6 +906,7 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
       {"id": "008", "nameMenu": "บันทึกอนุมัติการจ่าย"},
       {"id": "009", "nameMenu": "ยอดขายสินค้ารวมสาขาในแต่ละวัน"},
       {"id": "011", "nameMenu": "รายงาน SKU Sale"},
+      {"id": "012", "nameMenu": "ตรวจนับสต็อคสินค้า/อะไหล่"},
     ];
 
     result = menuList.where((menuItem) {
@@ -988,6 +1017,7 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
       '008': '8',
       '009': '9',
       '011': '11',
+      '012': '12',
     };
 
     final credit = idToMenu[id];
@@ -1016,6 +1046,7 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
       '008': const Color.fromRGBO(226, 199, 132, 1),
       '009': const Color.fromRGBO(239, 191, 239, 1),
       '011': const Color.fromRGBO(239, 191, 239, 1),
+      '012': const Color.fromARGB(255, 70, 161, 241),
     };
 
     return menuColors[menuColor];
@@ -1023,16 +1054,17 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
 
   IconData? getMenuIcon(menuId) {
     final Map<String, IconData> menuIcons = {
-      '001': Icons.manage_accounts_rounded,
-      '002': Icons.people,
+      '001': Icons.fact_check_outlined,
+      '002': Icons.person_search_outlined,
       '003': Icons.person_off_rounded,
-      '004': Icons.switch_account_outlined,
-      '005': Icons.local_mall_rounded,
-      '006': Icons.production_quantity_limits_sharp,
-      '007': Icons.miscellaneous_services,
+      '004': Icons.groups_outlined,
+      '005': Icons.receipt_long_outlined,
+      '006': Icons.search_outlined,
+      '007': Icons.home_repair_service_outlined,
       '008': Icons.payments_outlined,
-      '009': Icons.point_of_sale_rounded,
-      '011': Icons.insert_chart_outlined,
+      '009': Icons.summarize_outlined,
+      '011': Icons.analytics_outlined,
+      '012': Icons.inventory_rounded,
     };
 
     return menuIcons[menuId];
@@ -1374,12 +1406,12 @@ class _NavigatorBarMenuState extends State<NavigatorBarMenu> {
                             onPressed: () {
                               logoutSystem(); // เหมือนเดิม
                             },
-                            icon: const Icon(Icons.logout_rounded,
-                                size: 18, color: Colors.white),
+                            // icon: const Icon(Icons.logout_rounded,
+                            //     size: 16, color: Colors.white),
                             label: Text(
                               'ออกจากระบบ',
                               style: base.copyWith(
-                                fontSize: 15,
+                                fontSize: 16,
                                 fontWeight: FontWeight.w600,
                                 color: Colors.white,
                               ),
