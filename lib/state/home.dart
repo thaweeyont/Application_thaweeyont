@@ -198,7 +198,7 @@ class _HomeState extends State<Home> {
                           Row(
                             children: [
                               Text(
-                                '4 กรกฎาคม 2568',
+                                '29 ธันวาคม 2569',
                                 style: MyContant().TextAbout(),
                               ),
                             ],
@@ -207,7 +207,7 @@ class _HomeState extends State<Home> {
                             children: [
                               Expanded(
                                 child: Text(
-                                  'ปรับปรุงประสิทธิภาพการทำงานและความเสถียรโดยรวมของแอปให้เป็นล่าสุดแล้ว',
+                                  'เพิ่มเมนูใหม่และปรับปรุงเมนูเดิมให้ใช้งานสะดวกยิ่งขึ้นและปรับปรุงประสิทธิภาพการทำงานและแก้ไขข้อผิดพลาดบางประการเพื่อเพิ่มความเสถียรและประสบการณ์การใช้งานโดยรวม',
                                   style: MyContant().textInputStyle(),
                                   overflow: TextOverflow.clip,
                                 ),

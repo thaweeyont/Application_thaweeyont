@@ -91,9 +91,13 @@ class StockItemApi {
 
   // setup/itemPartGroupList
   static Future<List<PickItem>> partGroupList(BuildContext context, String kw) {
-    return _fetch(context, 'setup/itemPartGroupList', {
-      'searchName': kw,
-    }, limit: 50);
+    return _fetch(
+        context,
+        'setup/itemPartGroupList',
+        {
+          'searchName': kw,
+        },
+        limit: 100);
   }
 
   // setup/itemPartTypeList  ← itemGroupId
@@ -102,10 +106,14 @@ class StockItemApi {
     String kw, {
     required String itemGroupId,
   }) {
-    return _fetch(context, 'setup/itemPartTypeList', {
-      'searchName': kw,
-      'itemGroupId': itemGroupId,
-    }, limit: 50);
+    return _fetch(
+        context,
+        'setup/itemPartTypeList',
+        {
+          'searchName': kw,
+          'itemGroupId': itemGroupId,
+        },
+        limit: 100);
   }
 
   // setup/itemPartBrandList  ← itemGroupId, itemTypeId
@@ -115,11 +123,15 @@ class StockItemApi {
     required String itemGroupId,
     required String itemTypeId,
   }) {
-    return _fetch(context, 'setup/itemPartBrandList', {
-      'searchName': kw,
-      'itemGroupId': itemGroupId,
-      'itemTypeId': itemTypeId,
-    }, limit: 50);
+    return _fetch(
+        context,
+        'setup/itemPartBrandList',
+        {
+          'searchName': kw,
+          'itemGroupId': itemGroupId,
+          'itemTypeId': itemTypeId,
+        },
+        limit: 100);
   }
 
   // setup/itemPartModelList  ← itemGroupId, itemTypeId, itemBrandId (ไม่มี searchId)
@@ -130,12 +142,17 @@ class StockItemApi {
     required String itemTypeId,
     required String itemBrandId,
   }) {
-    return _fetch(context, 'setup/itemPartModelList', {
-      'searchName': kw,
-      'itemGroupId': itemGroupId,
-      'itemTypeId': itemTypeId,
-      'itemBrandId': itemBrandId,
-    }, limit: 50, withSearchId: false);
+    return _fetch(
+        context,
+        'setup/itemPartModelList',
+        {
+          'searchName': kw,
+          'itemGroupId': itemGroupId,
+          'itemTypeId': itemTypeId,
+          'itemBrandId': itemBrandId,
+        },
+        limit: 100,
+        withSearchId: false);
   }
 
   // inventorycount/part/save  (POST)  ← บันทึกการตรวจนับอะไหล่
@@ -179,7 +196,7 @@ class StockItemApi {
       'brandId': brandId,
       'modelName': modelName,
       'page': 1,
-      'limit': 1000,
+      'limit': 500,
     };
     debugPrint('partItemList body: ${jsonEncode(body)}');
 
@@ -229,7 +246,7 @@ class StockItemApi {
       'sizeId': '',
       'colorId': '',
       'page': 1,
-      'limit': 100,
+      'limit': 200,
     };
     // ดู body ที่ส่งจริงได้ใน Debug Console (คัดลอกไปทดสอบใน Postman เทียบกันได้)
     debugPrint('itemList body: ${jsonEncode(body)}');
@@ -283,7 +300,7 @@ class StockItemApi {
       'sizeId': '',
       'colorId': '',
       'page': 1,
-      'limit': 100,
+      'limit': 200,
     };
     debugPrint('checkHistory body: ${jsonEncode(body)}');
 
@@ -325,7 +342,7 @@ class StockItemApi {
       'brandId': brandId,
       'modelName': modelName,
       'page': 1,
-      'limit': 100,
+      'limit': 200,
     };
     debugPrint('partCheckHistory body: ${jsonEncode(body)}');
 
@@ -422,9 +439,11 @@ class StockItemApi {
     BuildContext context,
     String path,
     Map<String, String> params, {
-    bool paging = true, // false = ไม่ส่ง searchId/page/limit (สำหรับ branchList)
-    int limit = 100, // จำนวนรายการต่อหน้า
-    bool withSearchId = true, // false = ไม่ส่ง searchId (บาง API ไม่มีพารามิเตอร์นี้)
+    bool paging =
+        true, // false = ไม่ส่ง searchId/page/limit (สำหรับ branchList)
+    int limit = 200, // จำนวนรายการต่อหน้า
+    bool withSearchId =
+        true, // false = ไม่ส่ง searchId (บาง API ไม่มีพารามิเตอร์นี้)
   }) async {
     final map = await _call(context, (token) {
       final uri = Uri.parse('$api$path').replace(
@@ -463,7 +482,8 @@ class StockItemApi {
     BuildContext context,
     Future<http.Response> Function(String token) send, {
     int logLimit = 400, // จำนวนตัวอักษรของ response ที่พิมพ์ใน Debug Console
-    bool returnBodyOnError = false, // true = 400/404 คืน body (มี message) แทน null
+    bool returnBodyOnError =
+        false, // true = 400/404 คืน body (มี message) แทน null
   }) async {
     try {
       final prefs = await SharedPreferences.getInstance();

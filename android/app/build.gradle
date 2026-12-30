@@ -63,8 +63,8 @@ def keystoreProperties = new Properties()
         applicationId "thaweeyont.com.application_thaweeyont"
         minSdkVersion flutter.minSdkVersion
         targetSdkVersion 36
-        versionCode 58
-        versionName '1.8.21'
+        versionCode 61
+        versionName '1.9.22'
 
         ndk {
             // ระบุ ABI ให้ครบทุกสถาปัตยกรรมที่ใช้

@@ -410,6 +410,7 @@ class _StockScanPageState extends State<StockScanPage> {
             SerialField(
               controller: _ctrl,
               hint: 'สแกนเลขเครื่อง',
+              readOnly: true,
               onScanTap: _scan,
               onSubmit: () => _addSerial(),
             ),

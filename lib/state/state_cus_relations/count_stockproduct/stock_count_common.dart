@@ -247,12 +247,14 @@ class SerialField extends StatelessWidget {
 
   /// ถ้าใส่ จะมีไอคอนเช็คถูกในช่อง (โผล่เมื่อพิมพ์แล้ว) กดหรือกด Enter เพื่อยืนยันค่า
   final VoidCallback? onSubmit;
+  final bool readOnly;
   const SerialField({
     super.key,
     required this.controller,
     required this.hint,
     required this.onScanTap,
     this.onSubmit,
+    this.readOnly = false,
   });
 
   @override
@@ -269,6 +271,9 @@ class SerialField extends StatelessWidget {
             valueListenable: controller,
             builder: (context, value, _) => TextField(
               controller: controller,
+              readOnly: readOnly,
+              showCursor: !readOnly,
+              enableInteractiveSelection: !readOnly,
               style: appText(),
               textInputAction: TextInputAction.done,
               onSubmitted: onSubmit == null ? null : (_) => onSubmit!(),
